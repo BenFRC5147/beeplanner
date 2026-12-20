@@ -1,0 +1,8 @@
+version e194f23b56ef
+file oc/beeplan.lua beeplan.lua
+file oc/beeloop.lua beeloop.lua
+file oc/beecheck.lua beecheck.lua
+file oc/beedump.lua beedump.lua
+file oc/beeupdate.lua beeupdate.lua
+robot oc/beecraft.lua beecraft.lua
+robot oc/beeupdate.lua beeupdate.lua

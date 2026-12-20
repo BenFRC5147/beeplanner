@@ -1,0 +1,14 @@
+{"version":1,"mutations":[
+{"a":"Forest","b":"Meadows","result":"Common","chance":15,"conditions":[]},
+{"a":"Common","b":"Forest","result":"Cultivated","chance":12,"conditions":[]},
+{"a":"Common","b":"Meadows","result":"Cultivated","chance":12,"conditions":[]},
+{"a":"Common","b":"Cultivated","result":"Noble","chance":10,"conditions":[]},
+{"a":"Common","b":"Forest","result":"Noble","chance":50,"conditions":["Requires Icy temperature.","Better success during the Full Moon."]},
+{"a":"Noble","b":"Cultivated","result":"Majestic","chance":8,"conditions":[]},
+{"a":"Noble","b":"Majestic","result":"Imperial","chance":8,"conditions":[]},
+{"a":"Common","b":"Cultivated","result":"Diligent","chance":10,"conditions":[]},
+{"a":"Diligent","b":"Cultivated","result":"Unweary","chance":8,"conditions":[]},
+{"a":"Diligent","b":"Unweary","result":"Industrious","chance":8,"conditions":[]},
+{"a":"Industrious","b":"Cultivated","result":"Industrious","chance":5,"conditions":["Requires <b>Nether</b> & \"quotes\"."]},
+{"a":"Steadfast","b":"Valiant","result":"Heroic","chance":6,"conditions":["Is restricted to Forest-like biomes."]}
+]}

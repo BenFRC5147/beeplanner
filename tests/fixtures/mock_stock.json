@@ -1,0 +1,8 @@
+{"version":1,"bees":[
+{"role":"drone","label":"Forest Drone","size":8,"analyzed":true,"active":"Forest","inactive":"Forest"},
+{"role":"princess","label":"Forest Princess","size":2,"analyzed":true,"active":"Forest","inactive":"Forest"},
+{"role":"drone","label":"Meadows Drone","size":5},
+{"role":"princess","label":"Meadows Princess","size":1},
+{"role":"drone","label":"Drone","size":3,"analyzed":true,"active":"Common","inactive":"Meadows"},
+{"role":"drone","label":"Rocky Drone","size":4}
+]}

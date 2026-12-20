@@ -1,0 +1,1507 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bee Route Planner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@700;800&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a working tool for a GTNH apiarist: plain and exact
+   IDEA: the breeding ledger pinned up beside the honeycomb
+   PICTURE: the route drawn as hex cells, one generation per column
+   COLOUR and TYPE: comb cream, honey gold, propolis brown, leaf for owned stock; Alegreya
+   LAYOUT: controls on the left, route and ordered steps on the right, stacked on phones */
+:root{color-scheme:light dark;--bg:light-dark(#fff8ea,#1d1910);--panel:light-dark(#ffffff,#2a2418);--ink:light-dark(#2b2010,#f4ead6);--mute:light-dark(#76664a,#b9a983);--line:light-dark(#ead9b4,#4a3f29);--honey:#e3a008;--honeyd:light-dark(#9a6a00,#f2bf3a);--leaf:light-dark(#3f7a2a,#8cc46a);--warn:light-dark(#a8361d,#ff8a6a);--chip:light-dark(#fdf0cf,#3a311d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Alegreya,Georgia,serif;line-height:1.05;text-wrap:balance;margin:0}h2{font-size:21px;margin-bottom:8px}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}.scroll{overflow-x:auto}.mute{color:var(--mute)}
+button,input,textarea{font:inherit;font-size:16px}
+.bio{font-variant-numeric:tabular-nums;color:var(--ink)}
+label.check{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:500;cursor:pointer}label.check input{width:20px;height:20px;margin:0;accent-color:var(--honey)}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+input[type=file]{max-width:100%;color:var(--mute)}input[type=file]::file-selector-button{font:inherit;min-height:44px;padding:0 16px;margin-right:10px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.pri{background:var(--honey);border-color:var(--honey);color:#2b2010;font-weight:700}
+input[type=text],input[type=number],textarea{min-height:44px;padding:8px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);width:100%}
+:focus-visible{outline:3px solid var(--honey);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>.top{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:end;justify-content:space-between;border-bottom:1.5px solid var(--line)}.top h1{font-size:clamp(32px,5vw,48px)}.top p{margin:6px 0 0;max-width:62ch}.stat{display:flex;gap:24px;flex-wrap:wrap}.stat b{display:block;font:800 28px/1.1 Alegreya,serif;color:var(--honeyd)}.stat span{font-size:13px;color:var(--mute)}</style>
+<header class="band top"><div><h1>Bee route planner</h1><p class="mute">Finds the cheapest chain of mutations from the bees you have to the bees you want, scored by expected breeding attempts.</p></div>
+<div class="stat"><div><b id="sSp">0</b><span>species known</span></div><div><b id="sMu">0</b><span>mutations</span></div><div><b id="sOw">0</b><span>species you own</span></div></div></header>
+
+<style>.wrap{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:28px;align-items:start}@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}.side{order:2}}
+.card{background:var(--panel);border:1.5px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.chip{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:2px 2px 2px 12px;background:var(--chip);font-size:15px}.chip small{color:var(--mute);font-size:13px}.chip button{min-height:32px;width:32px;padding:0;border-radius:999px;border:0;background:transparent;color:var(--mute)}.chip.add{outline:1.5px dashed var(--leaf)}
+.box{max-height:260px;overflow:auto}.row{display:flex;gap:8px;margin-top:8px}.row input{flex:1}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:14px;text-align:center}.drop.on{border-color:var(--honey);background:var(--chip)}
+.note{font-size:14px;color:var(--mute);margin:8px 0 0}.msg{font-size:14px;margin:8px 0 0}.msg.bad{color:var(--warn)}
+label.ck{display:flex;gap:10px;align-items:center;min-height:44px}label.ck input{width:20px;height:20px;accent-color:var(--honey)}
+.sample{font-size:13px;color:var(--warn);margin:0 0 10px}details summary{cursor:pointer;min-height:32px}</style>
+<main class="band wrap">
+<aside class="side">
+ <section class="card"><h2>Load your data</h2>
+  <div class="drop" id="drop"><p style="margin:0 0 8px">Drop <b>bee_mutations.json</b> and <b>bee_stock.json</b> here</p><input type="file" id="file" accept=".json,application/json" multiple></div>
+  <details style="margin-top:10px"><summary>Or paste JSON</summary><textarea id="paste" rows="4" placeholder='{"mutations":[...]} or {"bees":[...]}'></textarea><div class="row"><button id="pasteBtn">Load pasted</button><button id="resetBtn">Back to sample</button></div></details>
+  <p class="msg" id="msg"></p>
+ </section>
+ <section class="card"><h2>Targets</h2>
+  <div class="row"><input type="text" id="tIn" list="spList" placeholder="Species name, e.g. Imperial" autocomplete="off"><button class="pri" id="tAdd">Add</button></div>
+  <div class="chips" id="tChips"></div>
+ </section>
+ <section class="card"><h2>Which bees make…</h2>
+  <input type="text" id="pIn" placeholder="A material or item, e.g. osmium" autocomplete="off" aria-label="Product to search for">
+  <div id="pOut" aria-live="polite"></div>
+ </section>
+ <section class="card"><h2>Your bees</h2>
+  <p class="note" style="margin-top:0">A cross needs a princess (or queen) of one parent and drones of the other. Two drone-only species are never crossed: the plan breeds or fetches a princess first.</p>
+  <div class="row"><input type="text" id="oIn" list="spList" placeholder="Add a bee you have elsewhere" autocomplete="off"><button id="oAdd">Add</button></div>
+  <div class="box"><div class="chips" id="oChips"></div></div>
+  <div class="chips" id="dChips"></div>
+  <p class="note" id="unmatched"></p>
+  <div id="variants"></div>
+ </section>
+ <section class="card"><h2>Breeding setup</h2>
+  <label class="check"><input type="checkbox" id="sure" checked> Every mutation succeeds (Frame of Frenzy)</label>
+  <p class="note">With frenzy frames each step takes one attempt, so the plan picks the route with the fewest steps. Untick to plan with the real chances.</p>
+  <label for="mult" style="display:block;margin-top:12px">Mutation chance multiplier</label>
+  <input type="number" id="mult" min="0.1" step="0.1" value="1">
+  <p class="note">Used when the box above is unticked. 1 = plain apiary. Raise it for mutation frames, Gendustry upgrades or an alveary setup. Chances cap at 100%.</p>
+  <label for="hive" style="display:block;margin-top:12px">Cost of breaking a hive for a princess (in attempts)</label>
+  <input type="number" id="hive" min="0" step="5" value="30">
+  <p class="note">Used when a species only comes from hives and you hold no princess of it. Higher values make the plan prefer re-breeding.</p>
+  <label for="cmode" style="display:block;margin-top:12px">Conditions you haven't marked as met</label>
+  <select id="cmode"><option value="ignore">Ignore them</option><option value="penalty">Penalise: +50 attempts each</option><option value="exclude">Never use those mutations</option></select>
+ </section>
+ <style>select{min-height:44px;padding:8px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);width:100%}
+ .cg{border-top:1.5px solid var(--line);padding:6px 0}.cg summary{display:flex;align-items:center;gap:8px;min-height:44px}.cg summary b{flex:1}.cg .box{max-height:240px}
+ .cg .acts{display:flex;gap:8px;margin:4px 0}.cg .acts button{min-height:36px;font-size:14px;padding:0 12px}
+ label.ck.sm{min-height:36px;font-size:15px;align-items:flex-start;padding:6px 0}label.ck.sm input{margin-top:2px;flex:none}label.ck.sm small{color:var(--mute)}
+ .ok{color:var(--leaf)}.cnt{font-size:13px;color:var(--mute);white-space:nowrap}</style>
+ <section class="card"><h2>Conditions you can meet</h2>
+  <p class="note" id="cSum" style="margin-top:0"></p>
+  <input type="text" id="cFind" placeholder="Filter, e.g. Platinum or End" autocomplete="off" aria-label="Filter conditions">
+  <div id="cGroups" style="margin-top:8px"></div>
+ </section>
+</aside>
+<datalist id="spList"></datalist>
+
+<style>.res .sum{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;margin-bottom:12px}.big{font:800 clamp(30px,4.5vw,44px)/1 Alegreya,serif;color:var(--honeyd)}
+.graph{background:var(--panel);border:1.5px solid var(--line);border-radius:14px;padding:8px;min-height:120px}
+.graph svg{display:block}
+.nd{cursor:pointer;transition:opacity .15s}.nd:focus{outline:none}.nd:focus-visible polygon{stroke:var(--honey);stroke-width:3}.ed{transition:stroke-opacity .15s}
+.graph.sel .ed{stroke-opacity:.1}.graph.sel .nd{opacity:.28}.graph.sel .ed.on{stroke-opacity:1;stroke-width:3}.graph.sel .nd.on{opacity:1}.nd.pick polygon{stroke:var(--ink);stroke-width:3}
+.step.hl{background:var(--chip);border-radius:10px;box-shadow:-6px 0 0 var(--chip),6px 0 0 var(--chip)}.empty{padding:30px 16px;text-align:center;color:var(--mute)}
+.steps{list-style:none;padding:0;margin:18px 0 0;counter-reset:s}.step{display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;padding:12px 0;border-bottom:1.5px solid var(--line)}
+.step .n{width:36px;height:36px;display:grid;place-items:center;background:var(--honey);color:#2b2010;font-weight:700;clip-path:polygon(25% 4%,75% 4%,100% 50%,75% 96%,25% 96%,0 50%)}
+.eq{font-size:18px}.p{white-space:nowrap}.p.own{color:var(--leaf);font-weight:700}.meta{font-size:14px;color:var(--mute)}.cond{color:var(--warn)}
+.miss{background:var(--panel);border:1.5px solid var(--warn);border-radius:12px;padding:10px 14px;margin-top:14px}.miss li{margin:4px 0}
+.alt{font-size:14px;color:var(--mute);margin:4px 0 0;padding-left:18px}
+.sex{color:var(--honeyd);font-weight:700}.hint{color:var(--honeyd)}
+.hivebox{background:var(--panel);border:1.5px solid var(--honey);border-radius:12px;padding:10px 14px;margin-top:14px}.hivebox li{margin:4px 0}
+.fit{font-size:13px;margin-top:4px}.fit.ok{color:var(--leaf)}.fit.bad{color:var(--warn)}.fit.guess{color:var(--honey)}.fit small{opacity:.8}.prod{font-size:13px;margin-top:4px}.prod small,.pr small{color:var(--mute)}.pr{padding:10px 0;border-bottom:1.5px solid var(--line);font-size:15px}.pr .mk{font-size:14px}.pr .rt{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px}.tag{font-size:13px;padding:2px 10px;border-radius:999px;background:var(--chip);color:var(--leaf)}.cmb{font-size:13px;color:var(--mute);margin-top:10px;display:grid;gap:6px}#pMore{margin-top:10px;width:100%}
+.varbox{background:var(--panel);border:1.5px solid var(--honey);border-radius:12px;padding:10px 14px;margin-top:10px;font-size:14px}.var{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}.var select{font:inherit;padding:3px 6px}</style>
+<section class="res" aria-live="polite">
+ <p class="sample" id="sampleNote">Sample data: a few base Forestry bees with illustrative chances. Load your exported files to plan with your real GTNH data.</p>
+ <div class="sum"><span class="big" id="total">-</span><span id="sumTxt" class="mute"></span><span style="flex:1"></span><button class="pri" id="copyImg" title="Copy the graph and steps as one picture">Copy image</button><button id="copy" title="Copy the steps as plain text">Copy text</button></div>
+ <div class="graph scroll" id="graph"></div>
+ <div id="missBox"></div>
+ <ol class="steps" id="steps"></ol>
+</section>
+</main>
+
+
+<script id="beegenes">
+/* Generated by tools/genedata.py: do not edit by hand. */
+globalThis.BEE_GENES={"def":{"s":"Slowest","l":"Shorter","f":2,"tt":"None","n":false,"ht":"None","r":false,"c":false,"fl":"Vanilla","p":"Slowest","te":"Average","e":"None"},"bees":{"extrabees.species.abyss":{"s":"Slower","l":"Normal","n":true,"e":"Wither"},"extrabees.species.acidic":{"s":"Fast","tt":"Up 1","ht":"Up 1","fl":"Jungle","p":"Average","e":"Acid"},"extrabees.species.alcohol":{"e":"Drunkard"},"extrabees.species.ancient":{"s":"Slower","l":"Elongated","p":"Slow"},"extrabees.species.arid":{"s":"Slower","l":"Short","tt":"Up 1","n":true,"ht":"Down 1","fl":"Dead"},"extrabees.species.artic":{"s":"Slower","l":"Short","f":4,"tt":"Up 1","ht":"Both 1","fl":"Snow","e":"Glacial"},"extrabees.species.barren":{"s":"Slower","l":"Short","f":1,"tt":"Up 1","n":true,"ht":"Down 1","fl":"Dead"},"extrabees.species.basalt":{"s":"Slower","l":"Normal","n":true,"e":"Aggressive"},"extrabees.species.black":{},"extrabees.species.blooming":{"s":"Slower","f":3,"fl":"Sapling","p":"Fastest","e":"Bonemeal Sapling"},"extrabees.species.blue":{},"extrabees.species.blutonium":{"l":"Shortest","f":1,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Rock","e":"Radioactive"},"extrabees.species.boggy":{"tt":"Both 1","fl":"Mushrooms","p":"Slower","e":"Slow"},"extrabees.species.bone":{"s":"Slower","l":"Short","f":1,"tt":"Up 1","n":true,"ht":"Down 1","r":true,"c":true,"fl":"Dead","e":"Spawn Skeleton"},"extrabees.species.brown":{},"extrabees.species.caustic":{"s":"Fast","tt":"Up 1","ht":"Up 1","fl":"Jungle","p":"Average","e":"Acid"},"extrabees.species.celebratory":{"s":"Slower","l":"Normal","tt":"Both 2","n":true,"ht":"Both 1","e":"Fireworks"},"extrabees.species.chad":{"s":"Fastest","l":"Normal","f":4,"tt":"Both 5","n":true,"ht":"Both 5","p":"Maximum","te":"Largest","e":"Birthday"},"extrabees.species.coal":{"s":"Slower","l":"Normal","p":"Slow"},"extrabees.species.coffee":{},"extrabees.species.copper":{"l":"Short","f":1,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Rock"},"extrabees.species.corrosive":{"s":"Fast","tt":"Up 1","ht":"Up 1","fl":"Jungle","p":"Average","e":"Acid"},"extrabees.species.creeper":{"s":"Slower","l":"Short","f":1,"tt":"Up 1","n":true,"ht":"Down 1","r":true,"c":true,"fl":"Dead","e":"Spawn Creeper"},"extrabees.species.creosote":{"s":"Slower","l":"Normal","p":"Slow"},"extrabees.species.cyan":{},"extrabees.species.cyanite":{"l":"Shortest","f":1,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Rock","e":"Radioactive"},"extrabees.species.darkened":{"s":"Slower","l":"Normal","n":true,"e":"Blindness"},"extrabees.species.decomposing":{"s":"Slower","l":"Short","f":1,"tt":"Up 1","n":true,"ht":"Down 1","fl":"Dead"},"extrabees.species.desolate":{"s":"Slower","l":"Short","f":1,"tt":"Up 1","n":true,"ht":"Down 1","fl":"Dead","e":"Hunger"},"extrabees.species.diamond":{"l":"Short","f":1,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Rock"},"extrabees.species.distilled":{"s":"Slower","l":"Normal","p":"Slow"},"extrabees.species.ecstatic":{"c":true,"fl":"Redstone","e":"Power"},"extrabees.species.emerald":{"l":"Short","f":1,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Rock"},"extrabees.species.energetic":{"c":true,"fl":"Redstone","e":"Lightning"},"extrabees.species.excited":{"c":true,"fl":"Redstone","e":"Lightning"},"extrabees.species.farm":{"s":"Slower","fl":"Wheat","p":"Faster"},"extrabees.species.freezing":{"s":"Slower","l":"Short","f":4,"tt":"Up 1","ht":"Both 1","fl":"Snow","e":"Glacial"},"extrabees.species.fruit":{"fl":"Sugar","e":"Bonemeal Fruit"},"extrabees.species.fuel":{"s":"Slower","l":"Normal","p":"Slow"},"extrabees.species.fungal":{"tt":"Both 1","fl":"Mushrooms","p":"Slower","e":"Bonemeal Mushroom"},"extrabees.species.glowstone":{"s":"Slower","l":"Normal","n":true,"e":"Aggressive"},"extrabees.species.glutinous":{"s":"Normal","tt":"Up 1","ht":"Up 1","fl":"Jungle","e":"Ectoplasm"},"extrabees.species.gnawing":{"s":"Slower","l":"Short","f":1,"tt":"Up 1","n":true,"ht":"Down 1","fl":"Wood"},"extrabees.species.gold":{"l":"Short","f":1,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Rock"},"extrabees.species.granite":{"l":"Short","f":1,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Rock"},"extrabees.species.gray":{},"extrabees.species.green":{},"extrabees.species.growing":{"s":"Slower","f":3,"fl":"Leaves","p":"Average"},"extrabees.species.hazardous":{"l":"Longer","tt":"Down 2","n":true,"ht":"Down 1","fl":"Cacti","e":"Creeper"},"extrabees.species.infectious":{"s":"Slower","l":"Short","tt":"Up 1","ht":"Up 1","fl":"Jungle","p":"Slow","e":"Miasmic"},"extrabees.species.ink":{"ht":"Both 1","r":true,"fl":"Water","e":"Water"},"extrabees.species.iron":{"l":"Short","f":1,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Rock"},"extrabees.species.jaded":{"s":"Fastest","l":"Normal","f":4,"p":"Maximum","te":"Largest","e":"Beatific"},"extrabees.species.lapis":{"l":"Short","f":1,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Rock"},"extrabees.species.latex":{"s":"Slower","l":"Normal","p":"Slow"},"extrabees.species.lead":{"l":"Short","f":1,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Rock"},"extrabees.species.lightblue":{},"extrabees.species.lightgray":{},"extrabees.species.limegreen":{},"extrabees.species.magenta":{},"extrabees.species.malicious":{"s":"Slower","l":"Short","tt":"Up 1","ht":"Up 1","fl":"Jungle","e":"Miasmic"},"extrabees.species.milk":{},"extrabees.species.mineral":{"l":"Short","f":1,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Rock"},"extrabees.species.mystical":{},"extrabees.species.nickel":{"l":"Short","f":1,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Rock"},"extrabees.species.nuclear":{"l":"Shortest","f":1,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Rock","e":"Radioactive"},"extrabees.species.ocean":{"ht":"Both 1","r":true,"fl":"Water","e":"Water"},"extrabees.species.oil":{"s":"Slower","l":"Normal","p":"Slow"},"extrabees.species.orange":{},"extrabees.species.pink":{},"extrabees.species.platinum":{"l":"Short","f":1,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Rock"},"extrabees.species.prehistoric":{"s":"Slower","l":"Longer","f":1,"p":"Slow"},"extrabees.species.primeval":{"s":"Slower","l":"Long","p":"Slow"},"extrabees.species.purple":{},"extrabees.species.quantum":{},"extrabees.species.radioactive":{"l":"Shortest","f":1,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Rock","e":"Radioactive"},"extrabees.species.red":{},"extrabees.species.relic":{"s":"Slower","l":"Longest","p":"Slow"},"extrabees.species.resin":{"s":"Slower","l":"Normal","p":"Slow"},"extrabees.species.ripening":{"fl":"Fruit"},"extrabees.species.river":{"ht":"Both 1","r":true,"fl":"Water","e":"Water"},"extrabees.species.rock":{"l":"Short","f":1,"tt":"Both 1","n":true,"ht":"Both 1","r":true,"c":true,"fl":"Rock"},"extrabees.species.rotten":{"s":"Slower","l":"Short","f":1,"tt":"Up 1","n":true,"ht":"Down 1","r":true,"c":true,"fl":"Dead","e":"Spawn Zombie"},"extrabees.species.ruby":{"l":"Short","f":1,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Rock"},"extrabees.species.sapphire":{"l":"Short","f":1,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Rock"},"extrabees.species.shadow":{"s":"Slower","l":"Normal","n":true,"e":"Blindness"},"extrabees.species.silver":{"l":"Short","f":1,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Rock"},"extrabees.species.spatial":{"s":"Slower","l":"Longer","f":1,"tt":"Up 1","n":true,"fl":"End","te":"Large","e":"Gravity"},"extrabees.species.sticky":{"s":"Fast","tt":"Up 1","ht":"Up 1","fl":"Jungle","e":"Ectoplasm"},"extrabees.species.stone":{"l":"Short","f":1,"tt":"Both 1","n":true,"ht":"Both 1","r":true,"c":true,"fl":"Rock"},"extrabees.species.sugar":{"fl":"Sugar"},"extrabees.species.swamp":{"tt":"Both 1","fl":"Mushrooms","p":"Slower","e":"Slow"},"extrabees.species.sweet":{"fl":"Sugar"},"extrabees.species.tempered":{"s":"Slower","l":"Normal","n":true,"e":"Meteor"},"extrabees.species.thriving":{"s":"Slower","f":3,"fl":"Leaves","p":"Fast"},"extrabees.species.tin":{"l":"Short","f":1,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Rock"},"extrabees.species.titanium":{"l":"Short","f":1,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Rock"},"extrabees.species.tungstate":{"l":"Short","f":1,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Rock"},"extrabees.species.unstable":{"l":"Shortest","f":1,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Rock","e":"Radioactive"},"extrabees.species.unusual":{"s":"Slower","l":"Longer","f":1,"tt":"Up 1","n":true,"fl":"End","te":"Large","e":"Gravity"},"extrabees.species.virulent":{"s":"Slower","l":"Short","tt":"Up 1","ht":"Up 1","fl":"Jungle","p":"Average","e":"Miasmic"},"extrabees.species.viscous":{"s":"Slow","tt":"Up 1","ht":"Up 1","fl":"Jungle","e":"Ectoplasm"},"extrabees.species.volcanic":{"s":"Slower","l":"Normal","n":true,"e":"Meteor"},"extrabees.species.water":{"ht":"Both 1","r":true,"fl":"Water","e":"Water"},"extrabees.species.white":{},"extrabees.species.yellorium":{"l":"Shortest","f":1,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Rock","e":"Radioactive"},"extrabees.species.yellow":{},"extrabees.species.zinc":{"l":"Short","f":1,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Rock"},"forestry.speciesAgrarian":{"s":"Slow","ht":"Both 2","fl":"Wheat","p":"Faster","te":"Large","e":"Fertile"},"forestry.speciesAustere":{"l":"Longer","tt":"Down 2","n":true,"ht":"Down 1","fl":"Cacti","e":"Creeper"},"forestry.speciesAvenging":{"l":"Longest","te":"Largest","e":"Radioactive"},"forestry.speciesBoggy":{"tt":"Both 1","n":true,"r":true,"fl":"Mushrooms","p":"Slower","te":"Larger","e":"Mycophilic"},"forestry.speciesCommon":{"s":"Slower"},"forestry.speciesCultivated":{"s":"Fast","l":"Shortest"},"forestry.speciesDemonic":{"s":"Slower","l":"Longer","tt":"Down 2","n":true,"fl":"Nether","p":"Average","e":"Ignition"},"forestry.speciesDiligent":{"s":"Slower","l":"Short","p":"Slow"},"forestry.speciesEdenic":{"l":"Longer","tt":"Both 2","ht":"Up 1","fl":"Jungle","e":"Exploration"},"forestry.speciesEnded":{"s":"Slower","l":"Longer","f":1,"tt":"Up 1","n":true,"fl":"End","te":"Large","e":"Misanthrope"},"forestry.speciesExotic":{"s":"Normal","l":"Long","tt":"Up 1","ht":"Up 1","fl":"Jungle","e":"Miasmic"},"forestry.speciesFarmerly":{"s":"Slow","fl":"Wheat","p":"Faster","te":"Large"},"forestry.speciesFiendish":{"s":"Normal","l":"Long","tt":"Down 2","n":true,"fl":"Nether","p":"Average","e":"Aggressive"},"forestry.speciesForest":{"f":3,"p":"Slower"},"forestry.speciesFrugal":{"s":"Normal","l":"Long","tt":"Both 1","n":true,"ht":"Down 1","fl":"Cacti"},"forestry.speciesGlacial":{"s":"Slower","l":"Short","tt":"Up 1","ht":"Both 1","fl":"Snow","e":"Glacial"},"forestry.speciesHermitic":{"p":"Fastest","e":"Repulsion"},"forestry.speciesHeroic":{"s":"Slow","l":"Long","n":true,"c":true,"e":"Heroic"},"forestry.speciesIcy":{"s":"Slow","l":"Short","tt":"Up 1","ht":"Both 1","fl":"Snow","e":"Glacial"},"forestry.speciesImperial":{"s":"Slower","l":"Normal","e":"Beatific"},"forestry.speciesIndustrious":{"s":"Slower","l":"Normal","p":"Fast"},"forestry.speciesLeporine":{"s":"Slower","l":"Normal","tt":"Both 2","ht":"Both 1","e":"Festive Easter"},"forestry.speciesMajestic":{"s":"Normal","l":"Shortened","f":4},"forestry.speciesMarshy":{"tt":"Both 1","fl":"Mushrooms","p":"Slower"},"forestry.speciesMeadows":{"p":"Slower"},"forestry.speciesMerry":{"s":"Slower","l":"Normal","tt":"Both 2","n":true,"ht":"Both 1","e":"Snowing"},"forestry.speciesMiry":{"f":4,"tt":"Both 1","n":true,"r":true,"fl":"Mushrooms","p":"Slower"},"forestry.speciesModest":{"s":"Slower","l":"Short","tt":"Both 1","n":true,"ht":"Down 1","fl":"Cacti"},"forestry.speciesMonastic":{},"forestry.speciesNoble":{"s":"Slower","l":"Short","p":"Slow"},"forestry.speciesPhantasmal":{"l":"Longest","f":1,"tt":"Up 1","n":true,"fl":"End","te":"Large","e":"Resurrection"},"forestry.speciesRural":{"s":"Slower","fl":"Wheat","p":"Faster"},"forestry.speciesSecluded":{"p":"Fastest"},"forestry.speciesSinister":{"s":"Slower","l":"Normal","tt":"Down 2","n":true,"fl":"Nether","p":"Average","e":"Aggressive"},"forestry.speciesSpectral":{"s":"Slower","l":"Longer","f":1,"tt":"Up 1","n":true,"fl":"End","te":"Large","e":"Reanimation"},"forestry.speciesSteadfast":{"s":"Slower","l":"Normal","n":true,"c":true},"forestry.speciesTipsy":{"s":"Slower","l":"Normal","tt":"Both 2","n":true,"ht":"Both 1","e":"Drunkard"},"forestry.speciesTricky":{"s":"Slower","l":"Normal","tt":"Both 2","n":true,"ht":"Both 1","r":true,"fl":"Gourd"},"forestry.speciesTropical":{"s":"Slower","l":"Short","tt":"Up 1","ht":"Up 1","fl":"Jungle","e":"Miasmic"},"forestry.speciesUnweary":{"s":"Normal","l":"Shortened"},"forestry.speciesValiant":{"s":"Slow","l":"Long","n":true,"c":true},"forestry.speciesVengeful":{"s":"Normal","l":"Longer","te":"Largest","e":"Radioactive"},"forestry.speciesVindictive":{"s":"Slower","l":"Normal","te":"Largest","e":"Radioactive"},"forestry.speciesWintry":{"s":"Slower","l":"Short","f":4,"tt":"Up 1","ht":"Both 1","fl":"Snow","e":"Glacial"},"gregtech.bee.speciesAcentauri":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesAir":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Largest"},"gregtech.bee.speciesAluminium":{"s":"Slower","tt":"Down 1","fl":"Cacti","p":"Fast"},"gregtech.bee.speciesAmber":{"s":"Slower","l":"Longest","fl":"Book","p":"Faster"},"gregtech.bee.speciesAmericium":{"l":"Longest","fl":"End","p":"Average","e":"Radioactive"},"gregtech.bee.speciesApatite":{"s":"Fastest","l":"Longer","ht":"Both 2","fl":"Rock","p":"Faster"},"gregtech.bee.speciesArcaneshards":{"s":"Fastest","l":"Long","tt":"Both 1","n":true,"ht":"Both 1","fl":"Book","p":"Slow","te":"Larger"},"gregtech.bee.speciesArgon":{"s":"Fastest","l":"Shortest","tt":"Both 2","r":true,"p":"Fastest"},"gregtech.bee.speciesArsenic":{"s":"Slower","tt":"Down 2","c":true,"fl":"Jungle","p":"Slower"},"gregtech.bee.speciesAsh":{"s":"Normal","ht":"Both 2","fl":"Wheat","p":"Faster","te":"Large"},"gregtech.bee.speciesAstralsilver":{"l":"Short","f":1,"tt":"Both 1","n":true,"ht":"Both 1","r":true,"c":true,"fl":"Rock","p":"Faster"},"gregtech.bee.speciesBarnarda":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesBarnardac":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger","e":"Treetwister"},"gregtech.bee.speciesBarnardae":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesBarnardaf":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesBedrockium":{"s":"Slow","l":"Shortest","r":true,"p":"Average","e":"Gravity"},"gregtech.bee.speciesBlackplutonium":{"s":"Fast","l":"Longest","tt":"Down 2","n":true,"r":true,"fl":"Rock","p":"Fastest","te":"Largest"},"gregtech.bee.speciesCaelestis":{"s":"Slower","l":"Short","tt":"Both 1","n":true,"ht":"Both 1","fl":"Book","p":"Slow"},"gregtech.bee.speciesCallisto":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesCallistoice":{"s":"Fast","l":"Longest","tt":"Down 2","n":true,"r":true,"fl":"Rock","p":"Fastest","te":"Largest","e":"Glacial"},"gregtech.bee.speciesCentauri":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesCeres":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesCertus":{"s":"Slower","fl":"Nether","p":"Average"},"gregtech.bee.speciesChaos":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Largest"},"gregtech.bee.speciesChrome":{"s":"Slower","tt":"Down 1","fl":"Cacti","p":"Fast"},"gregtech.bee.speciesClay":{"p":"Slower"},"gregtech.bee.speciesCoal":{"l":"Longer","tt":"Down 2","n":true,"ht":"Down 1","fl":"Cacti","p":"Slow","e":"Creeper"},"gregtech.bee.speciesConductiveiron":{"s":"Fast","l":"Shortest","r":true,"p":"Average"},"gregtech.bee.speciesCoolant":{"s":"Slow","l":"Short","tt":"Up 1","ht":"Both 1","fl":"Snow","p":"Faster","e":"Glacial"},"gregtech.bee.speciesCopper":{"s":"Slower","tt":"Down 2","c":true,"fl":"Jungle","p":"Slower"},"gregtech.bee.speciesCosmicneutronium":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesCryolite":{"s":"Fastest","tt":"Down 2","c":true,"fl":"Jungle","p":"Slower"},"gregtech.bee.speciesCryotheum":{"l":"Longest","n":true,"ht":"Both 1","fl":"Snow","p":"Average","e":"Snowing"},"gregtech.bee.speciesDarksteel":{"s":"Fast","l":"Shortest","r":true,"p":"Average"},"gregtech.bee.speciesDeimos":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesDesh":{"s":"Fast","l":"Longest","tt":"Down 2","n":true,"r":true,"fl":"Rock","p":"Fastest","te":"Largest","e":"Ignition"},"gregtech.bee.speciesDiamond":{"s":"Slower","fl":"Nether","p":"Average"},"gregtech.bee.speciesDivided":{"s":"Slower","l":"Short","tt":"Both 1","n":true,"ht":"Both 1","fl":"Book","p":"Slow"},"gregtech.bee.speciesDob":{"s":"Fast","l":"Shortest","fl":"End","p":"Average","e":"Radioactive"},"gregtech.bee.speciesDragonessence":{"s":"Fastest","l":"Longer","tt":"Both 3","n":true,"ht":"Both 3","fl":"Book","p":"Slow","te":"Larger","e":"Beatific"},"gregtech.bee.speciesDrake":{"l":"Longest","tt":"Down 3","ht":"Both 1","fl":"End","p":"Faster","e":"Drunkard"},"gregtech.bee.speciesEarth":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Largest"},"gregtech.bee.speciesEctoplasma":{"s":"Fastest","l":"Short","tt":"Both 1","n":true,"ht":"Both 1","fl":"Book","p":"Slow","te":"Larger"},"gregtech.bee.speciesElectricalsteel":{"s":"Slower","r":true,"p":"Average"},"gregtech.bee.speciesElectrotine":{"s":"Slower","tt":"Down 1","fl":"Cacti","p":"Fast"},"gregtech.bee.speciesElven":{"s":"Fast","l":"Shortest","tt":"Both 1","r":true,"fl":"Botania"},"gregtech.bee.speciesEmerald":{"s":"Slower","fl":"Nether","p":"Average"},"gregtech.bee.speciesEnceladus":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesEnddust":{"s":"Fastest","l":"Normal","tt":"Both 2","n":true,"ht":"Both 2","fl":"Book","p":"Slow","te":"Larger"},"gregtech.bee.speciesEnderium":{"s":"Speed Blinding","l":"Shortest","r":true,"p":"Average","e":"Teleport"},"gregtech.bee.speciesEndermanhead":{"s":"Fastest","l":"Longer","tt":"Up 1","n":true,"ht":"Up 1","fl":"Book","p":"Slow","te":"Larger","e":"Teleport"},"gregtech.bee.speciesEndium":{"s":"Fastest","l":"Normal","tt":"Both 2","n":true,"ht":"Both 2","fl":"Book","p":"Slow","te":"Larger"},"gregtech.bee.speciesEndshard":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Largest"},"gregtech.bee.speciesEnergeticalloy":{"s":"Fast","l":"Shortest","r":true,"p":"Average"},"gregtech.bee.speciesEnergy":{"s":"Slower","l":"Longer","tt":"Down 2","n":true,"ht":"Both 1","fl":"Nether","p":"Average","e":"Ignition"},"gregtech.bee.speciesEssentia":{"l":"Longest","tt":"Down 2","ht":"Both 1","c":true,"p":"Faster","e":"Reanimation"},"gregtech.bee.speciesEuropa":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesEuropium":{"l":"Longest","tt":"Down 1","fl":"Cacti","p":"Fast"},"gregtech.bee.speciesFertilizer":{"s":"Fastest","l":"Longer","ht":"Both 2","fl":"Wheat","p":"Faster"},"gregtech.bee.speciesFire":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Largest"},"gregtech.bee.speciesFireessence":{"s":"Fastest","l":"Elongated","tt":"Up 3","n":true,"ht":"Down 3","fl":"Book","p":"Slow","te":"Larger","e":"Ignition"},"gregtech.bee.speciesFirestone":{"s":"Fast","l":"Shortest","n":true,"fl":"Nether","p":"Average"},"gregtech.bee.speciesFluix":{"s":"Slower","fl":"Nether","p":"Average"},"gregtech.bee.speciesFluorine":{"s":"Fastest","l":"Shortest","tt":"Both 2","r":true,"p":"Fastest"},"gregtech.bee.speciesGaiaspirit":{"l":"Blink Life","tt":"Both 1","r":true,"fl":"Botania"},"gregtech.bee.speciesGanymede":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesGlowstone":{"l":"Normal","tt":"Down 1","fl":"Cacti","p":"Fast"},"gregtech.bee.speciesGold":{"s":"Slower","tt":"Down 2","c":true,"fl":"Jungle","p":"Slower"},"gregtech.bee.speciesHaumea":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesHelium":{"s":"Fastest","l":"Shortest","tt":"Both 2","r":true,"p":"Fastest"},"gregtech.bee.speciesHydra":{"s":"Fast","l":"Shortest","tt":"Both 1","ht":"Both 1","p":"Faster"},"gregtech.bee.speciesHydrogen":{"s":"Fastest","l":"Shortest","tt":"Both 2","r":true,"p":"Fastest"},"gregtech.bee.speciesIndium":{"l":"Normal","n":true,"c":true,"fl":"Nether","e":"Creeper"},"gregtech.bee.speciesInfinity":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesInfinitycatalyst":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger","e":"Blindness"},"gregtech.bee.speciesInfusedgold":{"s":"Fast","l":"Longest","tt":"Down 2","n":true,"r":true,"fl":"Rock","p":"Fastest","te":"Largest"},"gregtech.bee.speciesIo":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesIridium":{"s":"Slower","tt":"Down 1","fl":"Cacti","p":"Fast"},"gregtech.bee.speciesIron":{"s":"Slower","tt":"Down 2","c":true,"fl":"Jungle","p":"Slower"},"gregtech.bee.speciesJaegermeister":{"l":"Shortest"},"gregtech.bee.speciesJupiter":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesKevlar":{"l":"Longest","n":true,"ht":"Both 1","fl":"Snow","p":"Average","e":"Snowing"},"gregtech.bee.speciesKrypton":{"s":"Fastest","l":"Shortest","tt":"Both 2","r":true,"p":"Fastest"},"gregtech.bee.speciesLapis":{"s":"Slower","fl":"Nether","p":"Average"},"gregtech.bee.speciesLapotron":{"s":"Slower","l":"Longer","tt":"Up 1","n":true,"ht":"Both 1","fl":"Snow","p":"Average","e":"Ignition"},"gregtech.bee.speciesLead":{"s":"Slower","tt":"Down 2","c":true,"fl":"Jungle","p":"Slower"},"gregtech.bee.speciesLedox":{"s":"Fast","l":"Longest","tt":"Down 2","n":true,"r":true,"fl":"Rock","p":"Fastest","te":"Largest","e":"Glacial"},"gregtech.bee.speciesLich":{"s":"Fast","l":"Shortest","tt":"Both 1","ht":"Both 1","p":"Faster"},"gregtech.bee.speciesLithium":{"s":"Slower","tt":"Down 1","fl":"Cacti","p":"Fast"},"gregtech.bee.speciesLutetium":{"l":"Longest","fl":"End","p":"Average","e":"Radioactive"},"gregtech.bee.speciesMachinist":{"s":"Fastest","l":"Longest","f":4,"tt":"Both 1","n":true,"ht":"Both 1","fl":"Flaming","p":"Slow","e":"Machine Boost"},"gregtech.bee.speciesMakemake":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesManasteel":{"s":"Fast","l":"Shortest","tt":"Both 1","r":true,"fl":"Botania"},"gregtech.bee.speciesManganese":{"s":"Slower","tt":"Down 1","fl":"Cacti","p":"Fast"},"gregtech.bee.speciesMars":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesMercury":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesMeteoriciron":{"s":"Fast","l":"Longest","tt":"Down 2","n":true,"r":true,"fl":"Rock","p":"Fastest","te":"Largest"},"gregtech.bee.speciesMica":{"l":"Shortest","ht":"Both 2","fl":"Wheat","p":"Slow"},"gregtech.bee.speciesMiranda":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesMithril":{"l":"Short","f":1,"tt":"Both 1","n":true,"ht":"Both 1","r":true,"c":true,"fl":"Rock","p":"Faster"},"gregtech.bee.speciesMmm":{"s":"Speed Blinding","l":"Shortest","tt":"Both 1","r":true,"fl":"Botania"},"gregtech.bee.speciesMoon":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesMysteriouscrystal":{"s":"Fast","l":"Longest","tt":"Down 2","n":true,"r":true,"fl":"Rock","p":"Fastest","te":"Largest"},"gregtech.bee.speciesMytryl":{"s":"Fast","l":"Longest","tt":"Down 2","n":true,"r":true,"fl":"Rock","p":"Fastest","te":"Largest"},"gregtech.bee.speciesNaga":{"s":"Fast","l":"Shortest","tt":"Both 1","ht":"Both 1","p":"Faster"},"gregtech.bee.speciesNaquadah":{"l":"Longest","fl":"End","p":"Average","e":"Radioactive"},"gregtech.bee.speciesNaquadria":{"l":"Longest","fl":"End","p":"Average","e":"Radioactive"},"gregtech.bee.speciesNeodymium":{"l":"Longest","tt":"Down 1","fl":"Cacti","p":"Fast"},"gregtech.bee.speciesNeon":{"s":"Fastest","l":"Shortest","tt":"Both 2","r":true,"p":"Fastest"},"gregtech.bee.speciesNeptune":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesNethershard":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Largest"},"gregtech.bee.speciesNeutronium":{"l":"Longest","n":true,"fl":"End","p":"Average","e":"Radioactive"},"gregtech.bee.speciesNickel":{"s":"Slower","tt":"Down 2","c":true,"fl":"Jungle","p":"Slower"},"gregtech.bee.speciesNitrogen":{"s":"Fastest","l":"Shortest","tt":"Both 2","r":true,"p":"Fastest"},"gregtech.bee.speciesOberon":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesOil":{"s":"Slower","l":"Normal","n":true,"fl":"Water","p":"Slower"},"gregtech.bee.speciesOlivine":{"s":"Slower","fl":"Nether","p":"Average"},"gregtech.bee.speciesOrder":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Largest"},"gregtech.bee.speciesOriharukon":{"s":"Fast","l":"Longest","tt":"Down 2","n":true,"r":true,"fl":"Rock","p":"Fastest","te":"Largest"},"gregtech.bee.speciesOsmium":{"s":"Slower","tt":"Down 1","fl":"Cacti","p":"Fast"},"gregtech.bee.speciesOxygen":{"s":"Fastest","l":"Shortest","tt":"Both 2","r":true,"p":"Fastest"},"gregtech.bee.speciesPeat":{"s":"Slower","fl":"Wheat","p":"Faster"},"gregtech.bee.speciesPhobos":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesPhosphorus":{"l":"Shortest","ht":"Both 2","fl":"Wheat","p":"Slow"},"gregtech.bee.speciesPlatinum":{"s":"Slower","tt":"Down 1","fl":"Cacti","p":"Fast"},"gregtech.bee.speciesPluto":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesPlutonium":{"l":"Longest","fl":"End","p":"Average","e":"Radioactive"},"gregtech.bee.speciesPrismatic":{"s":"Normal","l":"Normal","tt":"Both 1","r":true,"fl":"End","e":"Slow Speed"},"gregtech.bee.speciesProteus":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesPulsatingiron":{"s":"Fast","l":"Shortest","r":true,"p":"Average"},"gregtech.bee.speciesPyrotheum":{"s":"Fastest","l":"Shortest","n":true,"ht":"Both 1","fl":"Nether","p":"Average","e":"Ignition"},"gregtech.bee.speciesQuantium":{"s":"Fast","l":"Longest","tt":"Down 2","n":true,"r":true,"fl":"Rock","p":"Fastest","te":"Largest"},"gregtech.bee.speciesQuicksilver":{"l":"Longest","tt":"Up 1","ht":"Up 1","fl":"Jungle","p":"Faster","e":"Miasmic"},"gregtech.bee.speciesRareearth":{"tt":"Down 1","fl":"Cacti","p":"Fast"},"gregtech.bee.speciesRedalloy":{"s":"Slower","r":true,"p":"Average"},"gregtech.bee.speciesRedgarnet":{"s":"Fast","l":"Shortest","fl":"Nether","p":"Average"},"gregtech.bee.speciesRedstone":{"s":"Slower","fl":"Nether","p":"Average"},"gregtech.bee.speciesRedstonealloy":{"s":"Slower","r":true,"p":"Average"},"gregtech.bee.speciesRuby":{"s":"Slower","fl":"Nether","p":"Average"},"gregtech.bee.speciesRune":{"s":"Fastest","l":"Super Life","n":true,"fl":"Book","p":"Slow","te":"Larger","e":"Slow Speed"},"gregtech.bee.speciesSalismundus":{"s":"Slower","l":"Short","tt":"Up 1","ht":"Up 1","fl":"Jungle","p":"Faster","e":"Miasmic"},"gregtech.bee.speciesSalty":{"s":"Slower","tt":"Down 1","fl":"Cacti","p":"Fast"},"gregtech.bee.speciesSandwich":{"s":"Slow","ht":"Both 2","fl":"Wheat","p":"Faster","te":"Large","e":"Fertile"},"gregtech.bee.speciesSapphire":{"s":"Slower","fl":"Nether","p":"Average"},"gregtech.bee.speciesSaturn":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesSeaweed":{"l":"Longer","tt":"Down 1","n":true,"ht":"Down 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger","e":"Mycophilic"},"gregtech.bee.speciesShadowmetal":{"s":"Slower","l":"Short","n":true,"fl":"Book","p":"Slow"},"gregtech.bee.speciesSilver":{"s":"Slower","tt":"Down 2","c":true,"fl":"Jungle","p":"Slower"},"gregtech.bee.speciesSilverfish":{"s":"Fastest","l":"Longer","tt":"Down 1","n":true,"ht":"Down 1","fl":"Book","p":"Slow","te":"Larger","e":"Slow Speed"},"gregtech.bee.speciesSlimeball":{"tt":"Both 1","ht":"Both 1","fl":"Water","p":"Slower"},"gregtech.bee.speciesSnowqueen":{"tt":"Both 1","ht":"Both 1","p":"Faster"},"gregtech.bee.speciesSpace":{"s":"Fast","l":"Longest","tt":"Down 2","n":true,"r":true,"fl":"Rock","p":"Fastest","te":"Largest"},"gregtech.bee.speciesSparkeling":{"l":"Short","tt":"Down 2","n":true,"ht":"Both 1","c":true,"fl":"Nether","p":"Average","e":"Aggressive"},"gregtech.bee.speciesStainlesssteel":{"s":"Fast","l":"Shortest","r":true,"p":"Average","e":"Ignition"},"gregtech.bee.speciesStardust":{"s":"Speed Blinding","l":"Shortest","tt":"Both 2","n":true,"ht":"Both 2","fl":"Book","p":"Slower","te":"Larger"},"gregtech.bee.speciesSteel":{"s":"Slower","tt":"Down 2","c":true,"fl":"Jungle","p":"Slower"},"gregtech.bee.speciesStickyresin":{"fl":"Wheat","p":"Slower"},"gregtech.bee.speciesSulfur":{"s":"Normal","tt":"Down 1","fl":"Cacti","p":"Fast"},"gregtech.bee.speciesSunnarium":{"l":"Longest","tt":"Down 1","fl":"Cacti","p":"Fast"},"gregtech.bee.speciesTainted":{"l":"Short","f":1,"tt":"Both 1","n":true,"ht":"Both 1","r":true,"c":true,"fl":"Rock","p":"Faster"},"gregtech.bee.speciesTceti":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesTcetie":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesTea":{"l":"Shortest","ht":"Both 2","fl":"Wheat","p":"Slow"},"gregtech.bee.speciesTerrasteel":{"s":"Fast","l":"Longer","tt":"Both 1","r":true,"fl":"Botania"},"gregtech.bee.speciesThauminite":{"s":"Slower","l":"Short","tt":"Both 1","n":true,"ht":"Both 1","fl":"Book","p":"Slow"},"gregtech.bee.speciesThaumiumdust":{"l":"Longer","tt":"Both 2","ht":"Up 1","fl":"Jungle","p":"Faster","e":"Exploration"},"gregtech.bee.speciesThaumiumshard":{"s":"Slower","l":"Short","tt":"Up 1","ht":"Both 1","fl":"Snow","p":"Faster","e":"Glacial"},"gregtech.bee.speciesThorium":{"l":"Longest","fl":"End","p":"Average","e":"Radioactive"},"gregtech.bee.speciesTin":{"s":"Slower","tt":"Down 2","c":true,"fl":"Jungle","p":"Slower"},"gregtech.bee.speciesTitan":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesTitanium":{"s":"Slower","tt":"Down 1","fl":"Cacti","p":"Fast"},"gregtech.bee.speciesTrinium":{"s":"Speed Blinding","l":"Longest","tt":"Down 2","n":true,"r":true,"fl":"Rock","p":"Fastest","te":"Largest"},"gregtech.bee.speciesTriton":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesTungsten":{"s":"Slower","tt":"Down 1","fl":"Cacti","p":"Fast"},"gregtech.bee.speciesUnknownwater":{"l":"Shortest","ht":"Both 2","fl":"Wheat","p":"Slow"},"gregtech.bee.speciesUranium":{"l":"Longest","fl":"End","p":"Average","e":"Radioactive"},"gregtech.bee.speciesUranus":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesUrghast":{"s":"Fast","l":"Shortest","tt":"Both 1","ht":"Both 1","p":"Faster"},"gregtech.bee.speciesVega":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesVegab":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesVenus":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesVibrantalloy":{"s":"Slower","l":"Shortest","r":true,"p":"Fast"},"gregtech.bee.speciesWalrus":{"s":"Fastest","l":"Longer","tt":"Both 1","n":true,"ht":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Larger"},"gregtech.bee.speciesWater":{"s":"Fastest","l":"Shortest","tt":"Both 1","r":true,"fl":"Rock","p":"Fastest","te":"Largest"},"gregtech.bee.speciesXenon":{"s":"Fastest","l":"Shortest","tt":"Both 2","r":true,"p":"Fastest"},"gregtech.bee.speciesYellowgarnet":{"s":"Fast","l":"Shortest","fl":"Nether","p":"Average"},"gregtech.bee.speciesZinc":{"s":"Slower","tt":"Down 2","c":true,"fl":"Jungle","p":"Slower"},"magicbees.speciesAESkystone":{"f":1,"c":true,"e":"Ignition"},"magicbees.speciesAMAir":{"s":"Fast","tt":"Both 2","r":true,"fl":"Ars Magica","te":"Largest"},"magicbees.speciesAMArcane":{"f":1,"tt":"Both 2","n":true,"ht":"Both 1","fl":"Ars Magica"},"magicbees.speciesAMEarth":{"l":"Longest","f":3,"c":true,"fl":"Ars Magica","p":"Faster"},"magicbees.speciesAMEssence":{"s":"Normal","f":3,"tt":"Both 1","fl":"Ars Magica","p":"Slow"},"magicbees.speciesAMFire":{"s":"Normal","n":true,"c":true,"fl":"Ars Magica","p":"Fast","e":"Ignition"},"magicbees.speciesAMIce":{"l":"Longest","tt":"Up 2","ht":"Down 2","r":true,"fl":"Ars Magica","e":"Glacial"},"magicbees.speciesAMLightning":{"s":"Speed Blinding","l":"Shortest","n":true,"fl":"Ars Magica","te":"Largest","e":"Lightning"},"magicbees.speciesAMPlant":{"s":"Normal","ht":"Both 1","c":true,"fl":"Ars Magica","p":"Fastest"},"magicbees.speciesAMQuintessence":{"s":"Normal","l":"Elongated","f":3,"tt":"Both 1","fl":"Ars Magica","p":"Average","e":"Misanthrope"},"magicbees.speciesAMVortex":{"l":"Longer","f":3,"n":true,"fl":"Ars Magica","te":"Larger","e":"Spawn Mana Drainer"},"magicbees.speciesAMWater":{"l":"Elongated","ht":"Down 1","r":true,"c":true,"fl":"Ars Magica"},"magicbees.speciesAMWight":{"s":"Fast","n":true,"c":true,"fl":"Ars Magica","e":"Spawn Wisp Or Hecate"},"magicbees.speciesAbandoned":{"s":"Slow","l":"Elongated","tt":"Up 2","n":true,"ht":"Both 1","c":true,"fl":"End","e":"Repulsion"},"magicbees.speciesAluminum":{"f":1,"n":true,"c":true},"magicbees.speciesApatite":{"s":"Normal","l":"Normal","f":1,"n":true,"c":true},"magicbees.speciesArcane":{"tt":"Both 2","p":"Average"},"magicbees.speciesArdite":{"f":1,"n":true,"c":true},"magicbees.speciesAttuned":{"f":3},"magicbees.speciesAware":{"ht":"Both 1","r":true},"magicbees.speciesBigBad":{"s":"Fast","n":true,"c":true,"p":"Faster","e":"Spawn Wolf"},"magicbees.speciesBotAlfheim":{"s":"Normal","tt":"Up 2","n":true,"ht":"Both 1","c":true,"fl":"Botania","te":"Larger","e":"Dreaming"},"magicbees.speciesBotBlossom":{"s":"Slower","f":4,"tt":"Both 1","ht":"Both 1","fl":"Botania","p":"Faster"},"magicbees.speciesBotBotanic":{"s":"Slower","tt":"Both 1","ht":"Both 1","fl":"Botania"},"magicbees.speciesBotDreaming":{"s":"Normal","tt":"Up 2","n":true,"ht":"Both 1","c":true,"fl":"Botania","te":"Larger","e":"Slow Speed"},"magicbees.speciesBotFloral":{"s":"Slower","f":3,"tt":"Both 1","ht":"Both 1","fl":"Botania","p":"Maximum"},"magicbees.speciesBotRooted":{"s":"Slower","tt":"Both 1","ht":"Both 1"},"magicbees.speciesBotSomnolent":{"tt":"Up 2","n":true,"ht":"Both 1","c":true,"fl":"Botania","e":"Slow Speed"},"magicbees.speciesBotVazbee":{"s":"Slower","f":1,"tt":"Both 1","ht":"Both 1","fl":"Botania","p":"Maximum"},"magicbees.speciesCatty":{"s":"Fast","tt":"Both 3","n":true,"c":true,"p":"Faster","e":"Spawn Cat"},"magicbees.speciesCertus":{"s":"Slower","f":1,"n":true,"c":true},"magicbees.speciesCharmed":{"s":"Normal","n":true},"magicbees.speciesCobalt":{"f":1,"n":true,"c":true},"magicbees.speciesCopper":{"f":1,"n":true,"c":true},"magicbees.speciesCrumbling":{"l":"Shortest","tt":"Down 2","ht":"Up 1","e":"Crumbling"},"magicbees.speciesDiamond":{"f":1,"n":true,"c":true},"magicbees.speciesDoctoral":{"s":"Normal","l":"Longest","tt":"Both 3","n":true,"ht":"Both 1","r":true,"te":"Large","e":"Heroic"},"magicbees.speciesDraconic":{"l":"Longest","f":1,"tt":"Up 2","n":true,"ht":"Both 1","c":true,"fl":"End","e":"Misanthrope"},"magicbees.speciesEEMinium":{"s":"Slow","te":"Large","e":"Transmuting"},"magicbees.speciesEarthen":{"s":"Normal","l":"Long","ht":"Both 1"},"magicbees.speciesEldritch":{"s":"Slower"},"magicbees.speciesEmerald":{"f":1,"n":true,"c":true},"magicbees.speciesEnchanted":{"s":"Normal","tt":"Both 1","n":true},"magicbees.speciesEsoteric":{"f":3,"tt":"Both 1","p":"Slow"},"magicbees.speciesEthereal":{"s":"Normal","l":"Shortened","p":"Average"},"magicbees.speciesFirey":{"s":"Normal","l":"Normal","tt":"Up 2","ht":"Down 1","fl":"Cacti"},"magicbees.speciesFluix":{"f":1,"n":true,"c":true},"magicbees.speciesForlorn":{"s":"Slow","l":"Longest","f":1,"tt":"Up 2","n":true,"ht":"Both 1","c":true,"fl":"End","e":"Repulsion"},"magicbees.speciesGhastly":{"s":"Fast","f":1,"tt":"Both 1","n":true,"r":true,"c":true,"p":"Faster","e":"Spawn Ghast"},"magicbees.speciesGold":{"f":1,"n":true,"c":true},"magicbees.speciesHateful":{"s":"Slow","l":"Elongated","tt":"Down 2","n":true,"c":true,"fl":"Nether","te":"Larger","e":"Misanthrope"},"magicbees.speciesHorse":{"s":"Fastest","n":true,"p":"Faster","e":"Spawn Horse"},"magicbees.speciesInfernal":{"s":"Slow","l":"Short","tt":"Down 2","n":true,"c":true,"fl":"Nether","e":"Aggressive"},"magicbees.speciesInvisible":{"l":"Shortest","tt":"Down 2","ht":"Up 1","e":"Invisibility"},"magicbees.speciesIron":{"f":1,"n":true,"c":true},"magicbees.speciesLead":{"f":1,"n":true,"c":true},"magicbees.speciesLordly":{"s":"Normal","l":"Long","n":true,"ht":"Both 1","r":true,"e":"Drunkard"},"magicbees.speciesManyullyn":{"f":1,"n":true,"c":true},"magicbees.speciesMutable":{"l":"Shortest","tt":"Down 2","ht":"Up 1"},"magicbees.speciesMysterious":{"f":3,"tt":"Both 2","p":"Slow"},"magicbees.speciesMystical":{},"magicbees.speciesNameless":{"f":3,"tt":"Up 2","n":true,"ht":"Both 1","c":true,"fl":"End","e":"Aggressive"},"magicbees.speciesOblivion":{"f":4,"tt":"Up 2","n":true,"c":true,"fl":"End","e":"Aggressive"},"magicbees.speciesPupil":{"s":"Slower","l":"Elongated","tt":"Up 2","n":true,"c":true,"fl":"Bookshelf"},"magicbees.speciesRSAFluxed":{"s":"Slow","l":"Longer","f":3,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Nether","e":"Ignition"},"magicbees.speciesSavant":{"s":"Normal","l":"Elongated","f":1,"tt":"Up 2","n":true,"c":true,"fl":"Bookshelf"},"magicbees.speciesScholarly":{"s":"Slow","l":"Elongated","f":1,"tt":"Up 2","n":true,"c":true,"fl":"Bookshelf"},"magicbees.speciesSheepish":{"s":"Fast","tt":"Down 2","n":true,"c":true,"p":"Faster","e":"Spawn Sheep"},"magicbees.speciesSilicon":{"s":"Slow","f":1,"n":true,"r":true,"c":true,"te":"Larger"},"magicbees.speciesSilver":{"f":1,"n":true,"c":true},"magicbees.speciesSkulking":{"s":"Fast","n":true,"c":true,"p":"Faster"},"magicbees.speciesSmouldering":{"s":"Fast","n":true,"c":true,"p":"Faster","e":"Spawn Blaze"},"magicbees.speciesSorcerous":{"f":3,"tt":"Down 2","ht":"Up 1"},"magicbees.speciesSoul":{"l":"Normal","tt":"Down 2","ht":"Both 1","r":true},"magicbees.speciesSpidery":{"s":"Fast","n":true,"c":true,"p":"Faster","te":"Larger","e":"Spawn Spider"},"magicbees.speciesSpirit":{"l":"Shortened","ht":"Both 1","r":true},"magicbees.speciesSpiteful":{"s":"Normal","l":"Long","tt":"Down 2","n":true,"c":true,"fl":"Nether","te":"Larger","e":"Misanthrope"},"magicbees.speciesSupernatural":{"s":"Normal","tt":"Both 2","n":true,"ht":"Both 1"},"magicbees.speciesTCAir":{"s":"Fastest","l":"Shortened","f":1,"r":true,"fl":"Thaumcraft","p":"Maximum","te":"Largest","e":"Move Speed"},"magicbees.speciesTCBatty":{"s":"Fast","n":true,"p":"Faster","te":"Large","e":"Spawn Bats"},"magicbees.speciesTCBeef":{"s":"Fast","n":true,"p":"Faster","e":"Spawn Cow"},"magicbees.speciesTCBrainy":{"s":"Fast","f":1,"n":true,"p":"Faster","e":"Spawn Brainy Zombie"},"magicbees.speciesTCChaos":{"fl":"Thaumcraft"},"magicbees.speciesTCChicken":{"s":"Fast","n":true,"p":"Faster","e":"Spawn Chicken"},"magicbees.speciesTCEarth":{"s":"Slow","l":"Longer","f":1,"ht":"Down 1","r":true,"c":true,"fl":"Thaumcraft","p":"Fastest","e":"Dig Speed"},"magicbees.speciesTCEmpowering":{"f":1,"tt":"Both 1","ht":"Both 1","fl":"Aura Node","e":"Node Empower"},"magicbees.speciesTCEssentia":{"fl":"Thaumcraft"},"magicbees.speciesTCFire":{"s":"Faster","l":"Normal","f":1,"tt":"Down 3","ht":"Up 2","r":true,"fl":"Thaumcraft","e":"Ignition"},"magicbees.speciesTCFlux":{"f":1,"fl":"Aura Node","e":"Node Conversion Taint"},"magicbees.speciesTCHungry":{"f":1,"fl":"Aura Node","te":"Largest","e":"Node Conversion Hungry"},"magicbees.speciesTCNexus":{"f":1,"tt":"Both 1","ht":"Both 1","fl":"Aura Node","e":"Node Repair"},"magicbees.speciesTCOrder":{"s":"Normal","l":"Normal","f":1,"fl":"Thaumcraft"},"magicbees.speciesTCPork":{"s":"Fast","n":true,"p":"Faster","e":"Spawn Pig"},"magicbees.speciesTCPure":{"f":1,"fl":"Aura Node","p":"Average","e":"Node Conversion Pure"},"magicbees.speciesTCRejuvenating":{"f":1,"tt":"Both 1","fl":"Aura Node","e":"Vis Recharge"},"magicbees.speciesTCVis":{"s":"Slow","f":1,"tt":"Both 1","ht":"Both 1","fl":"Aura Node","p":"Slower"},"magicbees.speciesTCVoid":{"f":1,"tt":"Up 1","n":true,"c":true,"e":"Glacial"},"magicbees.speciesTCWater":{"s":"Fast","l":"Long","f":1,"ht":"Down 2","r":true,"fl":"Thaumcraft","te":"Large","e":"Cleansing"},"magicbees.speciesTCWispy":{"s":"Fast","f":1,"n":true,"r":true,"fl":"Thaumcraft","p":"Faster","e":"Spawn Wisp"},"magicbees.speciesTEAmped":{"s":"Speed Blinding","l":"Longest","f":3,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"e":"Spawn Blitz"},"magicbees.speciesTEBlizzy":{"s":"Fastest","l":"Longest","f":3,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Snow","e":"Glacial"},"magicbees.speciesTEBronze":{"f":1,"n":true,"c":true},"magicbees.speciesTECoal":{"s":"Fast","l":"Longer","f":3,"tt":"Both 2","ht":"Both 2","r":true},"magicbees.speciesTEDante":{"s":"Slow","l":"Longer","f":3,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Nether","e":"Ignition"},"magicbees.speciesTEDestabilized":{"s":"Fast","l":"Longer","f":3,"tt":"Both 2","ht":"Both 2","r":true},"magicbees.speciesTEElectrum":{"f":1,"n":true,"c":true},"magicbees.speciesTEEndearing":{"s":"Fastest","l":"Longest","f":3,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true},"magicbees.speciesTEGelid":{"s":"Fastest","l":"Longest","f":3,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Snow","e":"Spawn Blizz"},"magicbees.speciesTEGrounded":{"s":"Fastest","l":"Longest","f":3,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true},"magicbees.speciesTEInvar":{"s":"Slow","l":"Longer","f":3,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Nether","e":"Ignition"},"magicbees.speciesTELumius":{"s":"Slow","l":"Longer","f":3,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Nether","e":"Ignition"},"magicbees.speciesTELux":{"s":"Slow","l":"Longer","f":3,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Nether","e":"Ignition"},"magicbees.speciesTENickel":{"f":1,"n":true,"c":true},"magicbees.speciesTEPlatinum":{"s":"Slow","l":"Longer","f":3,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"fl":"Nether","e":"Ignition"},"magicbees.speciesTEPyro":{"s":"Fastest","l":"Longest","f":3,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"e":"Ignition"},"magicbees.speciesTERocking":{"s":"Faster","l":"Longest","f":3,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true,"e":"Spawn Basalz"},"magicbees.speciesTEShocking":{"s":"Fast","l":"Longest","f":3,"tt":"Both 2","n":true,"ht":"Both 2","r":true,"c":true},"magicbees.speciesTESignalus":{"s":"Fast","l":"Longer","f":3,"tt":"Both 2","ht":"Both 2","r":true},"magicbees.speciesTEWinsome":{"s":"Fast","l":"Longer","f":3,"tt":"Both 2","ht":"Both 2","r":true},"magicbees.speciesTimely":{"s":"Normal","l":"Elongated","ht":"Both 1","r":true,"e":"Slow Speed"},"magicbees.speciesTin":{"f":1,"n":true,"c":true},"magicbees.speciesTransmuting":{"l":"Shortest","tt":"Down 2","ht":"Up 1","e":"Transmuting"},"magicbees.speciesUnusual":{"tt":"Both 2"},"magicbees.speciesWatery":{"s":"Normal","l":"Normal","tt":"Down 2","ht":"Up 1","fl":"Snow"},"magicbees.speciesWindy":{"s":"Faster","l":"Normal","tt":"Both 2","p":"Faster"},"magicbees.speciesWithering":{"l":"Short","f":1,"tt":"Down 2","n":true,"c":true,"fl":"Nether","te":"Largest","e":"Withering"}}};
+</script>
+<script id="beedata">
+/* Generated by tools/beedata.py: do not edit by hand. */
+globalThis.GT_BEES={"gt":"5.09.54.265","bees":{
+"gregtech.bee.speciesClay":{"t":[0,0],"h":[0,0],"s":"Slowest","p":[["Honey Comb",30.0],["Clay",15.0]],"q":[["Mud Ball",5.0]]},
+"gregtech.bee.speciesSlimeball":{"t":[1,1],"h":[1,1],"s":"Slowest","p":[["Mossy Comb",30.0],["Slimeball",15.0],["Gelatinous Slime",10.0]],"q":[["Sticky Resin Comb",5.0],["Slime",2.0]]},
+"gregtech.bee.speciesPeat":{"t":[0,0],"h":[0,0],"s":"Slower","p":[["Lignite Comb",30.0],["Honey Comb",15.0]],"q":[["Peat",15.0],["Mulch",5.0]]},
+"gregtech.bee.speciesStickyresin":{"t":[0,0],"h":[0,0],"s":"Slowest","p":[["Honey Comb",30.0]],"q":[["Sticky Resin Comb",15.0],["Sticky Resin",15.0]]},
+"gregtech.bee.speciesCoal":{"t":[2,0],"h":[1,0],"s":"Slowest","p":[["Lignite Comb",30.0]],"q":[["Coal Comb",15.0]]},
+"gregtech.bee.speciesOil":{"t":[0,0],"h":[0,0],"s":"Slower","p":[["Honey Comb",30.0]],"q":[["Oil Comb",75.0]]},
+"gregtech.bee.speciesSandwich":{"t":[0,0],"h":[2,2],"s":"Slow","p":[["Seedy Comb",15.0]],"q":[["Sliced Cucumber",5.0],["Sliced Onion",5.0],["Sliced Tomato",5.0],["Sliced Cheese",5.0],["Cooked Porkchop",5.0],["Steak",5.0]]},
+"gregtech.bee.speciesAsh":{"t":[0,0],"h":[2,2],"s":"Normal","p":[["Seedy Comb",15.0]],"q":[["Ash Comb",15.0]]},
+"gregtech.bee.speciesApatite":{"t":[0,0],"h":[2,2],"s":"Fastest","p":[["Seedy Comb",15.0]],"q":[["Apatite Comb",15.0]]},
+"gregtech.bee.speciesFertilizer":{"t":[0,0],"h":[2,2],"s":"Fastest","p":[["Seedy Comb",15.0]],"q":[["Tiny Pile of Ashes Dust",20.0],["Tiny Pile of Dark Ashes Dust",20.0],["Fertilizer",30.0]]},
+"gregtech.bee.speciesPhosphorus":{"t":[0,0],"h":[2,2],"s":"Slowest","p":[],"q":[["Phosphorus Comb",35.0]]},
+"gregtech.bee.speciesTea":{"t":[0,0],"h":[2,2],"s":"Slowest","p":[["Tea Leaf",10.0]]},
+"gregtech.bee.speciesMica":{"t":[0,0],"h":[2,2],"s":"Slowest","p":[["Mica Comb",25.0]]},
+"gregtech.bee.speciesRedstone":{"t":[0,0],"h":[0,0],"s":"Slower","p":[["Stone Comb",30.0]],"q":[["Redstone Comb",15.0],["Rare Earth Comb",15.0]]},
+"gregtech.bee.speciesLapis":{"t":[0,0],"h":[0,0],"s":"Slower","p":[["Stone Comb",30.0]],"q":[["Lapis Comb",15.0]]},
+"gregtech.bee.speciesCertus":{"t":[0,0],"h":[0,0],"s":"Slower","p":[["Stone Comb",30.0]],"q":[["Certus Comb",15.0]]},
+"gregtech.bee.speciesFluix":{"t":[0,0],"h":[0,0],"s":"Slower","p":[["Stone Comb",30.0]],"q":[["Fluix Comb",15.0]]},
+"gregtech.bee.speciesDiamond":{"t":[0,0],"h":[0,0],"s":"Slower","p":[["Stone Comb",30.0]],"q":[["Diamond Comb",15.0]]},
+"gregtech.bee.speciesRuby":{"t":[0,0],"h":[0,0],"s":"Slower","p":[["Stone Comb",30.0],["Ruby Comb",15.0],["Red Garnet Comb",5.0]]},
+"gregtech.bee.speciesSapphire":{"t":[0,0],"h":[0,0],"s":"Slower","p":[["Stone Comb",30.0]],"q":[["Sapphire Comb",15.0]]},
+"gregtech.bee.speciesOlivine":{"t":[0,0],"h":[0,0],"s":"Slower","p":[["Stone Comb",30.0]],"q":[["Olivine Comb",15.0],["Magnesium Comb",5.0]]},
+"gregtech.bee.speciesEmerald":{"t":[0,0],"h":[0,0],"s":"Slower","p":[["Stone Comb",30.0]],"q":[["Emerald Comb",15.0],["Aluminium Comb",5.0]]},
+"gregtech.bee.speciesRedgarnet":{"t":[0,0],"h":[0,0],"s":"Fast","p":[["Stone Comb",30.0]],"q":[["Red Garnet Comb",15.0],["Pyrope Comb",5.0]]},
+"gregtech.bee.speciesYellowgarnet":{"t":[0,0],"h":[0,0],"s":"Fast","p":[["Stone Comb",30.0]],"q":[["Yellow Garnet Comb",15.0],["Grossular Comb",5.0]]},
+"gregtech.bee.speciesFirestone":{"t":[0,0],"h":[0,0],"s":"Fast","p":[["Stone Comb",30.0]],"q":[["Firestone Comb",20.0]]},
+"gregtech.bee.speciesPrismatic":{"t":[1,1],"h":[0,0],"s":"Normal","p":[],"q":[["Prismatic Comb",10.0]]},
+"gregtech.bee.speciesCopper":{"t":[2,0],"h":[0,0],"s":"Slower","p":[["Slag Comb",30.0],["Copper Comb",15.0]],"q":[["Gold Comb",5.0]]},
+"gregtech.bee.speciesTin":{"t":[2,0],"h":[0,0],"s":"Slower","p":[["Slag Comb",30.0],["Tin Comb",15.0]],"q":[["Zinc Comb",5.0]]},
+"gregtech.bee.speciesLead":{"t":[2,0],"h":[0,0],"s":"Slower","p":[["Slag Comb",30.0],["Lead Comb",15.0]],"q":[["Sulfur Comb",5.0]]},
+"gregtech.bee.speciesIron":{"t":[2,0],"h":[0,0],"s":"Slower","p":[["Slag Comb",30.0],["Iron Comb",15.0]],"q":[["Tin Comb",5.0]]},
+"gregtech.bee.speciesSteel":{"t":[2,0],"h":[0,0],"s":"Slower","p":[["Slag Comb",30.0],["Steel Comb",15.0]],"q":[["Iron Comb",5.0]]},
+"gregtech.bee.speciesNickel":{"t":[2,0],"h":[0,0],"s":"Slower","p":[["Slag Comb",30.0],["Nickel Comb",15.0],["Platinum Comb",2.0]]},
+"gregtech.bee.speciesZinc":{"t":[2,0],"h":[0,0],"s":"Slower","p":[["Slag Comb",30.0],["Zinc Comb",15.0]],"q":[["Gallium Comb",5.0]]},
+"gregtech.bee.speciesSilver":{"t":[2,0],"h":[0,0],"s":"Slower","p":[["Slag Comb",30.0],["Silver Comb",15.0]],"q":[["Sulfur Comb",5.0]]},
+"gregtech.bee.speciesCryolite":{"t":[2,0],"h":[0,0],"s":"Fastest","p":[["Slag Comb",30.0],["Cryolite Comb",15.0]],"q":[["Silver Comb",5.0]]},
+"gregtech.bee.speciesGold":{"t":[2,0],"h":[0,0],"s":"Slower","p":[["Slag Comb",30.0],["Gold Comb",15.0]],"q":[["Nickel Comb",5.0]]},
+"gregtech.bee.speciesArsenic":{"t":[2,0],"h":[0,0],"s":"Slower","p":[["Slag Comb",30.0],["Arsenic Comb",15.0]]},
+"gregtech.bee.speciesAluminium":{"t":[1,0],"h":[0,0],"s":"Slower","p":[["Slag Comb",30.0],["Aluminium Comb",15.0]],"q":[["Bauxite Comb",5.0]]},
+"gregtech.bee.speciesTitanium":{"t":[1,0],"h":[0,0],"s":"Slower","p":[["Slag Comb",30.0],["Titanium Comb",15.0]],"q":[["Almandine Comb",5.0]]},
+"gregtech.bee.speciesGlowstone":{"t":[1,0],"h":[0,0],"s":"Slowest","p":[],"q":[["Glowstone Dust",20.0]]},
+"gregtech.bee.speciesSunnarium":{"t":[1,0],"h":[0,0],"s":"Slowest","p":[["Glowstone Dust",30.0]],"q":[["Sunnarium Dust",5.0]]},
+"gregtech.bee.speciesChrome":{"t":[1,0],"h":[0,0],"s":"Slower","p":[["Slag Comb",30.0],["Chrome Comb",15.0]],"q":[["Magnesium Comb",5.0]]},
+"gregtech.bee.speciesManganese":{"t":[1,0],"h":[0,0],"s":"Slower","p":[["Slag Comb",30.0],["Manganese Comb",15.0]],"q":[["Iron Comb",5.0]]},
+"gregtech.bee.speciesTungsten":{"t":[1,0],"h":[0,0],"s":"Slower","p":[["Slag Comb",30.0],["Tungsten Comb",15.0]],"q":[["Molybdenum Comb",5.0]]},
+"gregtech.bee.speciesPlatinum":{"t":[1,0],"h":[0,0],"s":"Slower","p":[["Slag Comb",30.0],["Platinum Comb",30.0]],"q":[["Iridium Comb",2.0]]},
+"gregtech.bee.speciesIridium":{"t":[1,0],"h":[0,0],"s":"Slower","p":[["Slag Comb",30.0],["Iridium Comb",30.0]],"q":[["Osmium Comb",5.0],["Palladium Comb",30.0]]},
+"gregtech.bee.speciesOsmium":{"t":[1,0],"h":[0,0],"s":"Slower","p":[["Slag Comb",30.0]],"q":[["Osmium Comb",30.0],["Iridium Comb",5.0]]},
+"gregtech.bee.speciesSalty":{"t":[1,0],"h":[0,0],"s":"Slower","p":[["Slag Comb",30.0]],"q":[["Salt Comb",35.0],["Lithium Comb",5.0],["Borax Dust",10.0]]},
+"gregtech.bee.speciesLithium":{"t":[1,0],"h":[0,0],"s":"Slower","p":[["Slag Comb",30.0]],"q":[["Lithium Comb",15.0],["Salt Comb",5.0]]},
+"gregtech.bee.speciesElectrotine":{"t":[1,0],"h":[0,0],"s":"Slower","p":[["Slag Comb",30.0]],"q":[["Electrotine Comb",15.0],["Redstone Comb",5.0]]},
+"gregtech.bee.speciesSulfur":{"t":[1,0],"h":[0,0],"s":"Normal","p":[["Sulfur Comb",70.0]],"q":[["Pyrite Comb",15.0],["Firestone Comb",5.0]]},
+"gregtech.bee.speciesIndium":{"t":[1,0],"h":[0,0],"s":"Slowest","p":[["Indium Comb",5.0]]},
+"gregtech.bee.speciesNetherite":{"t":[0,0],"h":[0,0],"s":"Slowest","p":[],"q":[["Netherite Comb",10.0]]},
+"gregtech.bee.speciesCoolant":{"t":[0,1],"h":[1,1],"s":"Slow","p":[["Frozen Comb",30.0]],"q":[["Coolant Comb",15.0]]},
+"gregtech.bee.speciesEnergy":{"t":[2,0],"h":[1,1],"s":"Slower","p":[["Energetic Comb",30.0]],"q":[["Energy Comb",15.0]]},
+"gregtech.bee.speciesLapotron":{"t":[0,1],"h":[1,1],"s":"Slower","p":[["Lapis Comb",20.0]],"q":[["Energy Comb",15.0],["Lapotron Comb",10.0]]},
+"gregtech.bee.speciesPyrotheum":{"t":[0,0],"h":[1,1],"s":"Fastest","p":[["Energy Comb",20.0]],"q":[["Pyrotheum Comb",15.0]]},
+"gregtech.bee.speciesCryotheum":{"t":[0,0],"h":[1,1],"s":"Slowest","p":[["Blizz Comb",15.0]],"q":[["Cryotheum Comb",20.0]]},
+"gregtech.bee.speciesExplosive":{"t":[0,0],"h":[1,1],"s":"Slowest","p":[["Industrial TNT",20.0]]},
+"gregtech.bee.speciesRedalloy":{"t":[0,0],"h":[0,0],"s":"Slower","p":[["Parched Comb",30.0]],"q":[["Red Alloy Comb",15.0]]},
+"gregtech.bee.speciesRedstonealloy":{"t":[0,0],"h":[0,0],"s":"Slower","p":[["Parched Comb",30.0]],"q":[["Redstone Alloy Comb",15.0]]},
+"gregtech.bee.speciesConductiveiron":{"t":[0,0],"h":[0,0],"s":"Fast","p":[["Parched Comb",30.0]],"q":[["Conductive Iron Comb",15.0]]},
+"gregtech.bee.speciesEnergeticalloy":{"t":[0,0],"h":[0,0],"s":"Fast","p":[["Parched Comb",30.0]],"q":[["Energetic Alloy Comb",15.0]]},
+"gregtech.bee.speciesVibrantalloy":{"t":[0,0],"h":[0,0],"s":"Slower","p":[["Parched Comb",30.0]],"q":[["Vibrant Alloy Comb",15.0]]},
+"gregtech.bee.speciesElectricalsteel":{"t":[0,0],"h":[0,0],"s":"Slower","p":[["Parched Comb",30.0]],"q":[["Electrical Steel Comb",15.0]]},
+"gregtech.bee.speciesDarksteel":{"t":[0,0],"h":[0,0],"s":"Fast","p":[["Parched Comb",30.0]],"q":[["Dark Steel Comb",15.0]]},
+"gregtech.bee.speciesPulsatingiron":{"t":[0,0],"h":[0,0],"s":"Fast","p":[["Parched Comb",30.0]],"q":[["Pulsating Iron Comb",15.0]]},
+"gregtech.bee.speciesStainlesssteel":{"t":[0,0],"h":[0,0],"s":"Fast","p":[["Slag Comb",30.0],["Steel Comb",10.0]],"q":[["Stainless Steel Comb",15.0],["Chrome Comb",5.0]]},
+"gregtech.bee.speciesEnderium":{"t":[0,0],"h":[0,0],"s":"Blinding","p":[["Slag Comb",30.0]],"q":[["Enderium Comb",15.0],["Chrome Comb",5.0]]},
+"gregtech.bee.speciesBedrockium":{"t":[0,0],"h":[0,0],"s":"Slow","p":[["Slag Comb",20.0]],"q":[["Bedrockium Comb",55.0]]},
+"gregtech.bee.speciesThaumiumdust":{"t":[2,2],"h":[0,1],"s":"Slowest","p":[["Stringy Comb",30.0]],"q":[["Thaumium Dust Comb",20.0]]},
+"gregtech.bee.speciesThaumiumshard":{"t":[0,1],"h":[1,1],"s":"Slower","p":[["Thaumium Dust Comb",30.0]],"q":[["Thaumium Shard Comb",20.0]]},
+"gregtech.bee.speciesAmber":{"t":[0,0],"h":[0,0],"s":"Slower","p":[["Stringy Comb",30.0]],"q":[["Amber Comb",20.0]]},
+"gregtech.bee.speciesQuicksilver":{"t":[0,1],"h":[0,1],"s":"Slowest","p":[["Stringy Comb",30.0]],"q":[["Quicksilver Comb",20.0]]},
+"gregtech.bee.speciesSalismundus":{"t":[0,1],"h":[0,1],"s":"Slower","p":[["Stringy Comb",30.0]],"q":[["Salis Mundus Comb",20.0]]},
+"gregtech.bee.speciesTainted":{"t":[1,1],"h":[1,1],"s":"Slowest","p":[["Stringy Comb",30.0]],"q":[["Tainted Comb",20.0]]},
+"gregtech.bee.speciesMithril":{"t":[1,1],"h":[1,1],"s":"Slowest","p":[["Platinum Comb",20.0]],"q":[["Mithril Comb",12.5]]},
+"gregtech.bee.speciesAstralsilver":{"t":[1,1],"h":[1,1],"s":"Slowest","p":[["Silver Comb",20.0]],"q":[["Astral Silver Comb",12.5]]},
+"gregtech.bee.speciesThauminite":{"t":[1,1],"h":[1,1],"s":"Slower","p":[["Glittering Ordered Comb",20.0]],"q":[["Thauminite Comb",12.5]]},
+"gregtech.bee.speciesShadowmetal":{"t":[0,0],"h":[0,0],"s":"Slower","p":[["Glittering Entropic Comb",20.0]],"q":[["Shadow Metal Comb",12.5]]},
+"gregtech.bee.speciesDivided":{"t":[1,1],"h":[1,1],"s":"Slower","p":[["Saltpeter Comb",20.0]],"q":[["Divided Comb",12.5]]},
+"gregtech.bee.speciesCaelestis":{"t":[1,1],"h":[1,1],"s":"Slower","p":[["Caelestis Red Comb",60.0],["Caelestis Blue Comb",60.0],["Caelestis Green Comb",60.0]]},
+"gregtech.bee.speciesSparkeling":{"t":[2,0],"h":[1,1],"s":"Slowest","p":[["Skull Chip",20.0]],"q":[["Nether Star Comb",12.5]]},
+"gregtech.bee.speciesEssentia":{"t":[2,0],"h":[1,1],"s":"Slowest","p":[["Skull Chip",20.0]]},
+"gregtech.bee.speciesDrake":{"t":[3,0],"h":[1,1],"s":"Slowest","p":[["Draconium Comb",30.0]],"q":[["Awakened Draconium Comb",20.0]],"mega":1},
+"gregtech.bee.speciesUranium":{"t":[0,0],"h":[0,0],"s":"Slowest","p":[["Slag Comb",30.0]],"q":[["Uranium Comb",15.0]]},
+"gregtech.bee.speciesPlutonium":{"t":[0,0],"h":[0,0],"s":"Slowest","p":[["Slag Comb",30.0],["Lead Comb",15.0]],"q":[["Plutonium Comb",15.0]]},
+"gregtech.bee.speciesNaquadah":{"t":[0,0],"h":[0,0],"s":"Slowest","p":[["Slag Comb",30.0]],"q":[["Naquadah Comb",15.0]]},
+"gregtech.bee.speciesNaquadria":{"t":[0,0],"h":[0,0],"s":"Slowest","p":[["Slag Comb",30.0]],"q":[["Naquadah Comb",20.0],["Naquadria Comb",15.0]]},
+"gregtech.bee.speciesDob":{"t":[0,0],"h":[0,0],"s":"Fast","p":[["D-o-b Comb",75.0]]},
+"gregtech.bee.speciesThorium":{"t":[0,0],"h":[0,0],"s":"Slowest","p":[["Thorium Comb",75.0]]},
+"gregtech.bee.speciesLutetium":{"t":[0,0],"h":[0,0],"s":"Slowest","p":[["Lutetium Comb",15.0]]},
+"gregtech.bee.speciesAmericium":{"t":[0,0],"h":[0,0],"s":"Slowest","p":[],"q":[["Americium Comb",7.5]],"mega":1},
+"gregtech.bee.speciesNeutronium":{"t":[0,0],"h":[0,0],"s":"Slowest","p":[["Neutronium Comb",2.0]]},
+"gregtech.bee.speciesNaga":{"t":[1,1],"h":[1,1],"s":"Fast","p":[["Salis Mundus Comb",2.0]],"q":[["Naga Comb",10.0]]},
+"gregtech.bee.speciesLich":{"t":[1,1],"h":[1,1],"s":"Fast","p":[["Salis Mundus Comb",4.0]],"q":[["Lich Comb",10.0]]},
+"gregtech.bee.speciesHydra":{"t":[1,1],"h":[1,1],"s":"Fast","p":[["Salis Mundus Comb",6.0]],"q":[["Hydra Comb",10.0]]},
+"gregtech.bee.speciesUrghast":{"t":[1,1],"h":[1,1],"s":"Fast","p":[["Salis Mundus Comb",8.0]],"q":[["Ur Ghast Comb",10.0]]},
+"gregtech.bee.speciesSnowqueen":{"t":[1,1],"h":[1,1],"s":"Slowest","p":[["Salis Mundus Comb",15.0]],"q":[["Snow Queen Comb",10.0]]},
+"gregtech.bee.speciesEnddust":{"t":[2,2],"h":[2,2],"s":"Fastest","p":[["Mysterious Comb",30.0]],"q":[["End Dust Comb",10.0]]},
+"gregtech.bee.speciesEndium":{"t":[2,2],"h":[2,2],"s":"Fastest","p":[["Mysterious Comb",30.0]],"q":[["Endium Comb",10.0],["Endium Propolis",15.0],["Ender Goo Drop",10.0]]},
+"gregtech.bee.speciesStardust":{"t":[2,2],"h":[2,2],"s":"Blinding","p":[["Mysterious Comb",30.0]],"q":[["Stardust Comb",10.0]]},
+"gregtech.bee.speciesEctoplasma":{"t":[1,1],"h":[1,1],"s":"Fastest","p":[["Mysterious Comb",30.0]],"q":[["Ectoplasma Comb",10.0]]},
+"gregtech.bee.speciesArcaneshards":{"t":[1,1],"h":[1,1],"s":"Fastest","p":[["Mysterious Comb",30.0]],"q":[["Arcane Shard Comb",10.0]]},
+"gregtech.bee.speciesDragonessence":{"t":[3,3],"h":[3,3],"s":"Fastest","p":[["Mysterious Comb",30.0]],"q":[["Dragon Essence Comb",10.0]]},
+"gregtech.bee.speciesFireessence":{"t":[0,3],"h":[3,0],"s":"Fastest","p":[["Mysterious Comb",30.0]],"q":[["Fire Essence Comb",10.0]]},
+"gregtech.bee.speciesEndermanhead":{"t":[0,1],"h":[0,1],"s":"Fastest","p":[["Mysterious Comb",30.0]],"q":[["Enderman Comb",10.0]]},
+"gregtech.bee.speciesSilverfish":{"t":[1,0],"h":[1,0],"s":"Fastest","p":[["Mysterious Comb",30.0]],"q":[["Silverfish Comb",10.0]]},
+"gregtech.bee.speciesRune":{"t":[0,0],"h":[0,0],"s":"Fastest","p":[["Mysterious Comb",30.0]],"q":[["Rune Type 1 Comb",2.5],["Rune Type 2 Comb",1.25]]},
+"gregtech.bee.speciesWalrus":{"t":[1,1],"h":[1,1],"s":"Fastest","p":[["Walrus Comb",100.0]]},
+"gregtech.bee.speciesMachinist":{"t":[1,1],"h":[1,1],"s":"Fastest","p":[["Machinist Comb",20.0]]},
+"gregtech.bee.speciesSpace":{"t":[2,0],"h":[0,0],"s":"Fast","p":[["Space Comb",2.0]]},
+"gregtech.bee.speciesMeteoriciron":{"t":[2,0],"h":[0,0],"s":"Fast","p":[["Space Comb",4.0]],"q":[["Meteoric Iron Comb",10.0]]},
+"gregtech.bee.speciesDesh":{"t":[2,0],"h":[0,0],"s":"Fast","p":[["Space Comb",6.0]],"q":[["Desh Comb",10.0]]},
+"gregtech.bee.speciesLedox":{"t":[2,0],"h":[0,0],"s":"Fast","p":[["Space Comb",10.0]],"q":[["Ledox Comb",10.0]]},
+"gregtech.bee.speciesCallistoice":{"t":[2,0],"h":[0,0],"s":"Fast","p":[["Space Comb",10.0]],"q":[["Callisto Ice Comb",10.0]]},
+"gregtech.bee.speciesMytryl":{"t":[2,0],"h":[0,0],"s":"Fast","p":[["Space Comb",16.0]],"q":[["Mytryl Comb",10.0]]},
+"gregtech.bee.speciesQuantium":{"t":[2,0],"h":[0,0],"s":"Fast","p":[["Space Comb",16.0]],"q":[["Quantium Comb",10.0]]},
+"gregtech.bee.speciesOriharukon":{"t":[2,0],"h":[0,0],"s":"Fast","p":[["Space Comb",26.0]],"q":[["Oriharukon Comb",10.0]]},
+"gregtech.bee.speciesInfusedgold":{"t":[2,0],"h":[0,0],"s":"Fast","p":[["Gold Comb",20.0]],"q":[["Infused Gold Comb",30.0]]},
+"gregtech.bee.speciesMysteriouscrystal":{"t":[2,0],"h":[0,0],"s":"Fast","p":[["Space Comb",42.0]],"q":[["Mysterious Crystal Comb",30.0]]},
+"gregtech.bee.speciesBlackplutonium":{"t":[2,0],"h":[0,0],"s":"Fast","p":[["Space Comb",68.0]],"q":[["Black Plutonium Comb",10.0]]},
+"gregtech.bee.speciesTrinium":{"t":[2,0],"h":[0,0],"s":"Blinding","p":[["Trinium Comb",75.0]],"q":[["Quantium Comb",10.0]]},
+"gregtech.bee.speciesMoon":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Moon Comb",35.0]],"q":[["Moon Stone Dust",10.0]]},
+"gregtech.bee.speciesMars":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Mars Comb",35.0]],"q":[["Mars Stone Dust",10.0]]},
+"gregtech.bee.speciesPhobos":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Mars Comb",25.0]],"q":[["Phobos Stone Dust",10.0]]},
+"gregtech.bee.speciesDeimos":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Mars Comb",25.0]],"q":[["Deimos Stone Dust",10.0]]},
+"gregtech.bee.speciesCeres":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Jupiter Comb",25.0]],"q":[["Ceres Stone Dust",10.0]]},
+"gregtech.bee.speciesJupiter":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Jupiter Comb",35.0]],"q":[["Callisto Stone Dust",5.0],["Callisto Ice Dust",5.0],["Io Stone Dust",5.0],["Europa Stone Dust",5.0],["Europa Ice Dust",5.0],["Ganymede Stone Dust",5.0]]},
+"gregtech.bee.speciesIo":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Jupiter Comb",25.0]],"q":[["Io Stone Dust",10.0]]},
+"gregtech.bee.speciesEuropa":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Jupiter Comb",25.0]],"q":[["Europa Stone Dust",10.0],["Europa Ice Dust",10.0]]},
+"gregtech.bee.speciesGanymede":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Jupiter Comb",25.0]],"q":[["Ganymede Stone Dust",10.0]]},
+"gregtech.bee.speciesCallisto":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Jupiter Comb",25.0]],"q":[["Callisto Stone Dust",10.0],["Callisto Ice Dust",10.0]]},
+"gregtech.bee.speciesSaturn":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Saturn Comb",35.0]],"q":[["Titan Stone Dust",5.0],["Enceladus Stone Dust",5.0],["Enceladus Slush Dust",5.0]]},
+"gregtech.bee.speciesEnceladus":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Saturn Comb",25.0]],"q":[["Enceladus Stone Dust",10.0],["Enceladus Slush Dust",10.0]]},
+"gregtech.bee.speciesTitan":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Saturn Comb",25.0]],"q":[["Titan Stone Dust",10.0]]},
+"gregtech.bee.speciesUranus":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Uranus Comb",35.0]],"q":[["Miranda Stone Dust",5.0],["Oberon Stone Dust",5.0]]},
+"gregtech.bee.speciesMiranda":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Uranus Comb",25.0]],"q":[["Miranda Stone Dust",10.0]]},
+"gregtech.bee.speciesOberon":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Uranus Comb",25.0]],"q":[["Oberon Stone Dust",10.0]]},
+"gregtech.bee.speciesNeptune":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Neptune Comb",35.0]],"q":[["Proteus Stone Dust",5.0],["Triton Stone Dust",5.0]]},
+"gregtech.bee.speciesProteus":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Neptune Comb",25.0]],"q":[["Proteus Stone Dust",10.0]]},
+"gregtech.bee.speciesTriton":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Neptune Comb",25.0]],"q":[["Triton Stone Dust",10.0]]},
+"gregtech.bee.speciesPluto":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Pluto Comb",35.0]],"q":[["Pluto Stone Dust",10.0],["Pluto Ice Dust",10.0]]},
+"gregtech.bee.speciesHaumea":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Haumea Comb",35.0]],"q":[["Haumea Stone Dust",10.0]]},
+"gregtech.bee.speciesMakemake":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Makemake Comb",35.0]],"q":[["MakeMake Stone Dust",10.0]]},
+"gregtech.bee.speciesCentauri":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Centauri Comb",35.0]],"q":[["α Centauri Bb Surface Dust",5.0]]},
+"gregtech.bee.speciesAcentauri":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Centauri Comb",25.0]],"q":[["α Centauri Bb Surface Dust",10.0]]},
+"gregtech.bee.speciesTceti":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Tceti Comb",35.0]],"q":[["Tceti E Stone Dust",5.0]]},
+"gregtech.bee.speciesTcetie":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Tceti Comb",25.0]],"q":[["Tceti E Stone Dust",10.0]]},
+"gregtech.bee.speciesSeaweed":{"t":[1,0],"h":[1,0],"s":"Slowest","p":[["Seaweed Comb",25.0]],"q":[["Tceti E Stone Dust",15.0]]},
+"gregtech.bee.speciesBarnarda":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Barnarda Comb",35.0]],"q":[["Barnarda E Stone Dust",5.0],["Barnarda F Stone Dust",5.0]]},
+"gregtech.bee.speciesBarnardac":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Barnarda Comb",25.0]]},
+"gregtech.bee.speciesBarnardae":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Barnarda Comb",25.0]],"q":[["Barnarda E Stone Dust",10.0]]},
+"gregtech.bee.speciesBarnardaf":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Barnarda Comb",25.0]],"q":[["Barnarda F Stone Dust",10.0]]},
+"gregtech.bee.speciesVega":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Vega Comb",35.0]],"q":[["Vega B Stone Dust",5.0]]},
+"gregtech.bee.speciesVegab":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Vega Comb",35.0]],"q":[["Vega B Stone Dust",10.0]]},
+"gregtech.bee.speciesMercury":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Mercury Comb",35.0]]},
+"gregtech.bee.speciesVenus":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Venus Comb",35.0]]},
+"gregtech.bee.speciesCosmicneutronium":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[],"q":[["Cosmic Neutronium Comb",37.5]],"mega":1},
+"gregtech.bee.speciesInfinitycatalyst":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[],"q":[["Infinity Catalyst Comb",1.5]],"mega":1},
+"gregtech.bee.speciesInfinity":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[],"q":[["Infinity Comb",1.5]],"mega":1},
+"gregtech.bee.speciesKevlar":{"t":[0,0],"h":[1,1],"s":"Slowest","p":[],"q":[["Kevlar Comb",7.5],["Kevlar Nugget",1.0]],"mega":1},
+"gregtech.bee.speciesHelium":{"t":[2,2],"h":[0,0],"s":"Fastest","p":[["Helium Comb",35.0]]},
+"gregtech.bee.speciesArgon":{"t":[2,2],"h":[0,0],"s":"Fastest","p":[["Argon Comb",35.0]]},
+"gregtech.bee.speciesNeon":{"t":[2,2],"h":[0,0],"s":"Fastest","p":[["Neon Comb",35.0]]},
+"gregtech.bee.speciesKrypton":{"t":[2,2],"h":[0,0],"s":"Fastest","p":[["Krypton Comb",35.0]]},
+"gregtech.bee.speciesXenon":{"t":[2,2],"h":[0,0],"s":"Fastest","p":[],"q":[["Xenon Comb",52.5]],"mega":1},
+"gregtech.bee.speciesOxygen":{"t":[2,2],"h":[0,0],"s":"Fastest","p":[["Oxygen Comb",45.0]],"q":[["Hydrogen Comb",20.0]]},
+"gregtech.bee.speciesHydrogen":{"t":[2,2],"h":[0,0],"s":"Fastest","p":[["Hydrogen Comb",45.0]],"q":[["Nitrogen Comb",20.0]]},
+"gregtech.bee.speciesNitrogen":{"t":[2,2],"h":[0,0],"s":"Fastest","p":[["Nitrogen Comb",45.0]],"q":[["Fluorine Comb",20.0]]},
+"gregtech.bee.speciesFluorine":{"t":[2,2],"h":[0,0],"s":"Fastest","p":[["Fluorine Comb",45.0]],"q":[["Oxygen Comb",20.0]]},
+"gregtech.bee.speciesRareearth":{"t":[1,0],"h":[0,0],"s":"Slowest","p":[["Rare Earth Comb",20.0]],"q":[["Refined Rare Earth Comb",5.0]],"mega":1},
+"gregtech.bee.speciesNeodymium":{"t":[1,0],"h":[0,0],"s":"Slowest","p":[["Rare Earth Comb",15.0]],"q":[["Neodymium Comb",15.0]]},
+"gregtech.bee.speciesEuropium":{"t":[1,0],"h":[0,0],"s":"Slowest","p":[["Europium III Oxide Dust",10.0]],"q":[["Europium Comb",7.5]],"mega":1},
+"gregtech.bee.speciesAir":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Infused Air Comb",30.0]]},
+"gregtech.bee.speciesFire":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Infused Ignis Comb",30.0]]},
+"gregtech.bee.speciesWater":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Infused Aqua Comb",30.0]]},
+"gregtech.bee.speciesEarth":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Infused Terra Comb",30.0]]},
+"gregtech.bee.speciesOrder":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Infused Ordo Comb",30.0]]},
+"gregtech.bee.speciesChaos":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Infused Perditio Comb",30.0]]},
+"gregtech.bee.speciesNethershard":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Nether Shard Comb",30.0]]},
+"gregtech.bee.speciesEndshard":{"t":[1,1],"h":[0,0],"s":"Fastest","p":[["Ender Shard Comb",30.0]]},
+"gregtech.bee.speciesUnknownwater":{"t":[0,0],"h":[2,2],"s":"Slowest","p":[["Unknown Liquid Comb",20.0]]},
+"gregtech.bee.speciesManasteel":{"t":[1,1],"h":[0,0],"s":"Fast","p":[["Manasteel Comb",30.0]]},
+"gregtech.bee.speciesMmm":{"t":[1,1],"h":[0,0],"s":"Blinding","p":[["M-M-M Comb",33.0]]},
+"gregtech.bee.speciesElven":{"t":[1,1],"h":[0,0],"s":"Fast","p":[["Elven Comb",33.0]]},
+"gregtech.bee.speciesTerrasteel":{"t":[1,1],"h":[0,0],"s":"Fast","p":[["Terrasteel Comb",10.0]]},
+"gregtech.bee.speciesGaiaspirit":{"t":[1,1],"h":[0,0],"s":"Slowest","p":[["Gaia Spirit Comb",15.0]]},
+"gregtech.bee.speciesJaegermeister":{"t":[0,0],"h":[0,0],"s":"Slowest","p":[["Bottled Alcohol",1.0]]}},"combs":{"Almandine Comb":{"r":["4 Purified Crushed Almandine Ore","LV"]},"Aluminium Comb":{"r":["4 Purified Crushed Aluminium Ore","LV"]},"Amber Comb":{"r":["4 Purified Crushed Amber Ore","LV"]},"Apatite Comb":{"r":["4 Purified Crushed Apatite Ore","LV"]},"Arcane Shard Comb":{"c":[["Ender Goo Drop",15.0]],"more":1},"Argon Comb":{"f":"250 L Argon"},"Arsenic Comb":{"r":["4 Purified Crushed Arsenic Ore","LV"]},"Ash Comb":{"c":[["Dark Ashes Dust",50.0],["Ashes Dust",50.0]]},"Astral Silver Comb":{"c":[["Astral Silver Dust",20.0],["Silver Dust",10.0]]},"Awakened Draconium Comb":{"r":["4 Purified Crushed Awakened Draconium Ore","ZPM"]},"Barnarda Comb":{"c":[["Barnarda E Stone Dust",30.0],["Barnarda F Stone Dust",30.0]]},"Bauxite Comb":{"r":["4 Purified Crushed Bauxite Ore","HV"]},"Bedrockium Comb":{"r":["4 Purified Crushed Bedrockium Ore","EV"],"c":[["Bedrockium Dust",50.0]]},"Black Plutonium Comb":{"r":["4 Purified Crushed Black Plutonium Ore","LuV"]},"Blizz Comb":{"c":[["Blizz Dust",100.0]]},"Callisto Ice Comb":{"r":["4 Purified Crushed Callisto Ice Ore","IV"]},"Centauri Comb":{"c":[["α Centauri Bb Surface Dust",30.0],["α Centauri Bb Stone Dust",30.0]]},"Certus Comb":{"r":["4 Purified Crushed Certus Quartz Ore","LV"]},"Chrome Comb":{"r":["4 Purified Crushed Chrome Ore","HV"]},"Coal Comb":{"r":["4 Purified Crushed Coal Ore","LV"],"c":[["Coal",5.0]]},"Conductive Iron Comb":{"c":[["Conductive Iron Dust",90.0]]},"Coolant Comb":{"c":[],"more":1},"Copper Comb":{"r":["4 Purified Crushed Copper Ore","LV"],"c":[["Copper Dust",70.0]]},"Cryolite Comb":{"r":["4 Purified Crushed Cryolite Ore","LV"],"c":[["Cryolite Dust",80.0]]},"Cryotheum Comb":{"c":[["Cryotheum Dust",100.0]]},"Dark Steel Comb":{"c":[["Dark Steel Dust",100.0]]},"Desh Comb":{"r":["4 Purified Crushed Desh Ore","EV"]},"Diamond Comb":{"r":["4 Purified Crushed Diamond Ore","LV"]},"Divided Comb":{"r":["4 Purified Crushed Diamond Ore","HV"],"c":[["Tiny Pile of Iron Dust",10.0],["Tiny Pile of Diamond Dust",5.0]],"more":1},"Draconium Comb":{"r":["4 Purified Crushed Draconium Ore","IV"]},"Dragon Essence Comb":{"c":[["Ender Goo Drop",20.0]],"more":1},"Ectoplasma Comb":{"c":[["Ender Goo Drop",15.0]],"more":1},"Electrical Steel Comb":{"c":[["Electrical Steel Dust",100.0]]},"Electrotine Comb":{"r":["4 Purified Crushed Electrotine Ore","MV"]},"Emerald Comb":{"r":["4 Purified Crushed Emerald Ore","LV"]},"End Dust Comb":{"c":[["Ender Goo Drop",10.0],["Endstone Dust",100.0]],"more":1},"Enderium Comb":{"c":[["Small Pile of Enderium Base Dust",30.0],["Tiny Pile of Enderium Dust",50.0]]},"Enderman Comb":{"c":[["Ender Goo Drop",20.0]],"more":1},"Endium Comb":{"r":["4 Purified Crushed Endium Ore","HV"]},"Energetic Alloy Comb":{"c":[["Energetic Alloy Dust",80.0]]},"Energy Comb":{"c":[["Energium Dust",20.0]],"more":1},"Fire Essence Comb":{"c":[["Ender Goo Drop",20.0]],"more":1},"Firestone Comb":{"r":["4 Purified Crushed Firestone Ore","LV"]},"Fluix Comb":{"c":[["Fluix Dust",25.0]]},"Fluorine Comb":{"f":"250 L Fluorine"},"Gallium Comb":{"r":["4 Purified Crushed Gallium Ore","LV"]},"Gold Comb":{"r":["4 Purified Crushed Gold Ore","LV"]},"Grossular Comb":{"r":["4 Purified Crushed Grossular Ore","LV"]},"Haumea Comb":{"c":[["Haumea Stone Dust",30.0]]},"Helium Comb":{"f":"250 L Helium"},"Hydra Comb":{"c":[["Fiery Blood Drop",33.0]],"more":1},"Hydrogen Comb":{"f":"500 L Hydrogen"},"Infinity Catalyst Comb":{"c":[["Infinity Catalyst Dust",25.0],["Neutronium Dust",20.0]]},"Infused Gold Comb":{"r":["4 Purified Crushed Infused Gold Ore","IV"],"c":[["Infused Gold Dust",20.0],["Gold Dust",10.0]]},"Iridium Comb":{"r":["1,000 L Acidic Iridium Solution + 1 Iridium Nugget","IV"]},"Iron Comb":{"r":["4 Purified Crushed Iron Ore","LV"],"c":[["Iron Dust",30.0]]},"Jupiter Comb":{"c":[["Io Stone Dust",30.0],["Europa Ice Dust",30.0],["Europa Stone Dust",30.0],["Ganymede Stone Dust",30.0],["Callisto Stone Dust",30.0],["Tiny Pile of Callisto Ice Dust",5.0]]},"Lapis Comb":{"r":["4 Purified Crushed Lapis Ore","LV"]},"Lapotron Comb":{"c":[["Lapotron Dust",100.0]],"more":1},"Lead Comb":{"r":["4 Purified Crushed Lead Ore","LV"],"c":[["Lead Dust",45.0]]},"Ledox Comb":{"r":["4 Purified Crushed Ledox Ore","EV"]},"Lich Comb":{"c":[["Lich Bone Chip",33.0],["Lich Bone Fragment",8.0]],"more":1},"Lignite Comb":{"r":["4 Purified Crushed Lignite Coal Ore","LV"],"c":[["Lignite Coal",90.0]]},"Lithium Comb":{"r":["4 Purified Crushed Lithium Ore","MV"]},"Lutetium Comb":{"r":["4 Purified Crushed Lutetium Ore","IV"]},"Machinist Comb":{"c":[],"more":1},"Magnesium Comb":{"r":["4 Purified Crushed Magnesium Ore","LV"]},"Makemake Comb":{"c":[["MakeMake Stone Dust",30.0]]},"Manganese Comb":{"r":["4 Purified Crushed Manganese Ore","LV"]},"Mars Comb":{"c":[["Mars Stone Dust",30.0]]},"Mercury Comb":{"c":[["Mercury Core Dust",30.0],["Mercury Stone Dust",30.0]]},"Meteoric Iron Comb":{"r":["4 Purified Crushed Meteoric Iron Ore","HV"]},"Mica Comb":{"c":[["Mica Dust",100.0]]},"Mithril Comb":{"r":["4 Purified Crushed Mithril Ore","HV"]},"Molybdenum Comb":{"r":["4 Purified Crushed Molybdenum Ore","LV"]},"Moon Comb":{"c":[["Moon Stone Dust",30.0]]},"Mysterious Crystal Comb":{"r":["4 Purified Crushed Mysterious Crystal Ore","LuV"],"c":[["Mysterious Crystal Dust",10.0]]},"Mytryl Comb":{"r":["4 Purified Crushed Mytryl Ore","IV"]},"Naga Comb":{"c":[["Naga Scale Chip",33.0],["Naga Scale Fragment",8.0]],"more":1},"Naquadah Comb":{"r":["4 Purified Crushed Naquadah Ore","IV"]},"Naquadria Comb":{"r":["4 Purified Crushed Naquadria Ore","LuV"]},"Neodymium Comb":{"r":["4 Purified Crushed Neodymium Ore","MV"]},"Neptune Comb":{"c":[["Proteus Stone Dust",30.0],["Triton Stone Dust",30.0]]},"Nether Star Comb":{"r":["4 Purified Crushed Nether Star Ore","EV"],"c":[["Tiny Pile of Nether Star Dust",10.0]],"more":1},"Neutronium Comb":{"r":["576 L Molten Neutronium (4 ingots) + 1 Neutronium Nugget","UHV"]},"Nickel Comb":{"r":["4 Purified Crushed Nickel Ore","LV"]},"Nitrogen Comb":{"f":"500 L Nitrogen"},"Oil Comb":{"r":["4 Purified Crushed Oilsands Ore","LV"]},"Olivine Comb":{"r":["4 Purified Crushed Olivine Ore","LV"]},"Oriharukon Comb":{"r":["4 Purified Crushed Oriharukon Ore","IV"]},"Osmium Comb":{"r":["1,000 L Acidic Osmium Solution + 1 Osmium Nugget","IV"]},"Oxygen Comb":{"f":"500 L Oxygen"},"Palladium Comb":{"r":["4 Purified Crushed Palladium Ore","IV"]},"Phosphorus Comb":{"c":[["Phosphorus Dust",100.0],["Tricalcium Phosphate Dust",100.0]]},"Platinum Comb":{"r":["2,000 L Platinum Concentrate + 1 Platinum Nugget","HV"]},"Pluto Comb":{"c":[["Pluto Stone Dust",30.0],["Pluto Ice Dust",30.0]]},"Plutonium Comb":{"r":["4 Purified Crushed Plutonium 239 Ore","EV"]},"Pulsating Iron Comb":{"c":[["Pulsating Iron Dust",80.0]]},"Pyrite Comb":{"r":["4 Purified Crushed Pyrite Ore","LV"]},"Pyrope Comb":{"r":["4 Purified Crushed Pyrope Ore","LV"]},"Pyrotheum Comb":{"c":[["Blaze Dust",25.0],["Pyrotheum Dust",20.0]]},"Quantium Comb":{"r":["4 Purified Crushed Quantium Ore","IV"]},"Quicksilver Comb":{"r":["4 Purified Crushed Cinnabar Ore","LV"],"c":[],"more":1},"Rare Earth Comb":{"c":[["Rare Earth Dust",100.0]]},"Red Alloy Comb":{"c":[["Red Alloy Dust",100.0]]},"Red Garnet Comb":{"r":["4 Purified Crushed Red Garnet Ore","LV"]},"Redstone Alloy Comb":{"c":[["Redstone Alloy Dust",100.0]]},"Redstone Comb":{"r":["4 Purified Crushed Redstone Ore","LV"]},"Ruby Comb":{"r":["4 Purified Crushed Ruby Ore","LV"]},"Rune Type 1 Comb":{"c":[["Rune of Power Fragment",5.0],["Rune of Agility Fragment",5.0],["Rune of Vigor Fragment",5.0],["Rune of Defense Fragment",5.0],["Rune of Magic Fragment",5.0]]},"Rune Type 2 Comb":{"c":[["Rune of Void Fragment",2.5]]},"Salis Mundus Comb":{"c":[],"more":1},"Salt Comb":{"c":[["Salt Dust",100.0],["Rock Salt Dust",100.0],["Saltpeter Dust",25.0]]},"Sapphire Comb":{"r":["4 Purified Crushed Sapphire Ore","LV"]},"Saturn Comb":{"c":[["Enceladus Stone Dust",30.0],["Titan Stone Dust",30.0]]},"Seaweed Comb":{"c":[],"more":1},"Shadow Metal Comb":{"r":["4 Purified Crushed Shadow Metal Ore","HV"],"c":[["Shadow Metal Dust",20.0],["Shadow Steel Dust",10.0]]},"Silver Comb":{"r":["4 Purified Crushed Silver Ore","LV"],"c":[["Silver Dust",80.0]]},"Silverfish Comb":{"c":[["Ender Goo Drop",20.0]],"more":1},"Slag Comb":{"c":[["Stone Dust",50.0],["Black Granite Dust",20.0],["Red Granite Dust",20.0]]},"Snow Queen Comb":{"c":[["Snow Queen Blood Drop",33.0]],"more":1},"Space Comb":{"c":[["Coin \"The Space Invaders 1\"",5.0]],"more":1},"Stainless Steel Comb":{"c":[["Stainless Steel Dust",50.0]]},"Stardust Comb":{"c":[["Ender Goo Drop",10.0]],"more":1},"Steel Comb":{"c":[["Steel Dust",40.0]]},"Sticky Resin Comb":{"c":[["Sticky Resin",50.0],["Plantball",15.0]]},"Stone Comb":{"r":["4 Purified Crushed Soapstone Ore","LV"],"c":[["Stone Dust",70.0],["Black Granite Dust",50.0],["Red Granite Dust",50.0],["Basalt Dust",50.0],["Marble Dust",50.0],["Redrock Dust",50.0]]},"Sulfur Comb":{"r":["4 Purified Crushed Sulfur Ore","LV"],"c":[["Sulfur Dust",100.0]]},"Tainted Comb":{"c":[],"more":1},"Tceti Comb":{"c":[["Tceti E Stone Dust",30.0]]},"Thauminite Comb":{"c":[["Tiny Pile of Thaumium Dust",10.0]],"more":1},"Thaumium Dust Comb":{"c":[["Thaumium Dust",100.0]]},"Thaumium Shard Comb":{"c":[],"more":1},"Thorium Comb":{"r":["4 Purified Crushed Thorium Ore","MV"]},"Tin Comb":{"r":["4 Purified Crushed Tin Ore","LV"],"c":[["Tin Dust",60.0]]},"Titanium Comb":{"r":["4 Purified Crushed Titanium Ore","EV"]},"Trinium Comb":{"r":["4 Purified Crushed Trinium Ore","ZPM"]},"Tungsten Comb":{"r":["4 Purified Crushed Tungsten Ore","IV"]},"Unknown Liquid Comb":{"f":"250 L Unknown Liquid"},"Ur Ghast Comb":{"c":[["Carminite Chip",33.0],["Carminite Fragment",8.0]],"more":1},"Uranium Comb":{"r":["4 Purified Crushed Uranium 238 Ore","EV"]},"Uranus Comb":{"c":[["Miranda Stone Dust",30.0],["Oberon Stone Dust",30.0]]},"Vega Comb":{"c":[["Vega B Stone Dust",30.0]]},"Venus Comb":{"c":[["Venus Stone Dust",30.0]]},"Vibrant Alloy Comb":{"c":[["Vibrant Alloy Dust",70.0]]},"Walrus Comb":{"c":[],"more":1},"Yellow Garnet Comb":{"r":["4 Purified Crushed Yellow Garnet Ore","LV"]},"Zinc Comb":{"r":["4 Purified Crushed Zinc Ore","LV"]}}};
+</script>
+
+<script id="biomes">
+/* Generated from BIOME_BOOK.md by tools/biomes.py: do not edit by hand. */
+globalThis.BOOK_BIOMES=[
+{"n":"Ice Ocean","pg":6,"mod":"RWG","t":"Icy","h":"Arid","y":["cold","ocean","snowy","beach"]},
+{"n":"Snow Forest","pg":71,"mod":"RWG","t":"Icy","h":"Arid","y":["cold","coniferous","forest","snowy"]},
+{"n":"Glacier","pg":115,"mod":"BoP","t":"Icy","h":"Arid","y":["cold","dead","hills","snowy"]},
+{"n":"Ice River","pg":247,"mod":"RWG","t":"Icy","h":"Arid","y":["cold","river","snowy"]},
+{"n":"Snow Desert","pg":249,"mod":"RWG","t":"Icy","h":"Arid","y":["cold","snowy","wasteland"]},
+{"n":"Twilight Glacier","pg":256,"mod":"TF","t":"Icy","h":"Arid","y":["cold","snowy","wasteland"]},
+{"n":"Cold Taiga","pg":26,"mod":"MC","t":"Icy","h":"Normal","y":["cold","coniferous","forest","snowy"]},
+{"n":"Cold Taiga Hills","pg":27,"mod":"MC","t":"Icy","h":"Normal","y":["cold","coniferous","forest","hills","snowy"]},
+{"n":"Alps Forest","pg":32,"mod":"BoP","t":"Icy","h":"Normal","y":["cold","forest","mountain","snowy"]},
+{"n":"Snowy Coniferous Forest","pg":38,"mod":"BoP","t":"Icy","h":"Normal","y":["cold","dense","coniferous","forest","hills","snowy"]},
+{"n":"Frost Forest","pg":42,"mod":"BoP","t":"Icy","h":"Normal","y":["cold","sparse","forest","snowy"]},
+{"n":"Ice Plains Spikes","pg":132,"mod":"MC","t":"Icy","h":"Normal","y":["cold","hills","snowy"]},
+{"n":"Cold Taiga M","pg":138,"mod":"MC","t":"Icy","h":"Normal","y":["cold","hills","snowy"]},
+{"n":"Ice Mountains","pg":148,"mod":"MC","t":"Icy","h":"Normal","y":["cold","mountain","snowy"]},
+{"n":"Alps","pg":151,"mod":"BoP","t":"Icy","h":"Normal","y":["cold","mountain","snowy"]},
+{"n":"FrozenOcean","pg":234,"mod":"MC","t":"Icy","h":"Normal","y":["cold","ocean","snowy"]},
+{"n":"FrozenRiver","pg":235,"mod":"MC","t":"Icy","h":"Normal","y":["cold","river","snowy"]},
+{"n":"Ice Plains","pg":236,"mod":"MC","t":"Icy","h":"Normal","y":["cold","snowy","wasteland"]},
+{"n":"Thornlands","pg":128,"mod":"TF","t":"Cold","h":"Arid","y":["dry","dead","hills","wasteland"]},
+{"n":"Highlands Center","pg":146,"mod":"TF","t":"Cold","h":"Arid","y":["dry","dead","mesa","wasteland"]},
+{"n":"Cold Plains","pg":289,"mod":"RWG","t":"Cold","h":"Arid","y":["cold","wasteland"],"q":1},
+{"n":"Stone Beach","pg":3,"mod":"MC","t":"Cold","h":"Normal","y":["beach"]},
+{"n":"Cold Beach","pg":4,"mod":"MC","t":"Cold","h":"Normal","y":["cold","snowy","beach"]},
+{"n":"Taiga","pg":19,"mod":"MC","t":"Cold","h":"Normal","y":["cold","coniferous","forest"]},
+{"n":"TaigaHills","pg":20,"mod":"MC","t":"Cold","h":"Normal","y":["cold","coniferous","forest","hills"]},
+{"n":"Mega Taiga","pg":28,"mod":"MC","t":"Cold","h":"Normal","y":["cold","coniferous","forest"]},
+{"n":"Mega Taiga Hills","pg":29,"mod":"MC","t":"Cold","h":"Normal","y":["cold","coniferous","forest","hills"]},
+{"n":"Extreme Hills+","pg":30,"mod":"MC","t":"Cold","h":"Normal","y":["sparse","forest","mountain"]},
+{"n":"Maple Woods","pg":47,"mod":"BoP","t":"Cold","h":"Normal","y":["cold","forest"]},
+{"n":"Mega Spruce Taiga","pg":100,"mod":"MC","t":"Cold","h":"Normal","y":["dense","forest"]},
+{"n":"Extreme Hills","pg":103,"mod":"MC","t":"Cold","h":"Normal","y":["mountain","hills"]},
+{"n":"Extreme Hills M","pg":129,"mod":"MC","t":"Cold","h":"Normal","y":["hills"]},
+{"n":"Taiga M","pg":131,"mod":"MC","t":"Cold","h":"Normal","y":["hills"]},
+{"n":"Extreme Hills+ M","pg":139,"mod":"MC","t":"Cold","h":"Normal","y":["hills"]},
+{"n":"Extreme Hills Edge","pg":149,"mod":"MC","t":"Cold","h":"Normal","y":["mountain"]},
+{"n":"Arctic","pg":243,"mod":"BoP","t":"Cold","h":"Normal","y":["cold","dead","snowy","wasteland"]},
+{"n":"Tundra","pg":285,"mod":"BoP","t":"Cold","h":"Normal","y":["cold","sparse","dry","dead","wasteland"],"q":1},
+{"n":"Snowy Forest","pg":92,"mod":"TF","t":"Cold","h":"Damp","y":["cold","coniferous","forest","snowy"]},
+{"n":"Hot Ocean","pg":9,"mod":"RWG","t":"Normal","h":"Arid","y":["hot","dry","ocean","sandy","beach"]},
+{"n":"Mountain","pg":50,"mod":"BoP","t":"Normal","h":"Arid","y":["dry","forest","mountain"]},
+{"n":"Thicket","pg":64,"mod":"BoP","t":"Normal","h":"Arid","y":["dense","dry","dead","forest","plains"]},
+{"n":"Heathland","pg":170,"mod":"BoP","t":"Normal","h":"Arid","y":["dry","savanna","plains"]},
+{"n":"Shrubland","pg":178,"mod":"BoP","t":"Normal","h":"Arid","y":["sparse","dry","plains"]},
+{"n":"Steppe","pg":179,"mod":"BoP","t":"Normal","h":"Arid","y":["hot","sparse","dry","savanna","dead","plains","sandy"]},
+{"n":"Hot Forest","pg":182,"mod":"RWG","t":"Normal","h":"Arid","y":["hot","sparse","savanna","plains"]},
+{"n":"space (Galacticraft)","pg":201,"mod":"GC","t":"Normal","h":"Arid","y":["dry","plains"]},
+{"n":"marsFlat","pg":214,"mod":"GC","t":"Normal","h":"Arid","y":["cold","dry","dead","sandy"]},
+{"n":"Hot River","pg":222,"mod":"RWG","t":"Normal","h":"Arid","y":["hot","dry","river","sandy"]},
+{"n":"Beach","pg":1,"mod":"MC","t":"Normal","h":"Normal","y":["beach"]},
+{"n":"Cold Ocean","pg":7,"mod":"RWG","t":"Normal","h":"Normal","y":["cold","coniferous","ocean","forest","beach"]},
+{"n":"Temperate Ocean","pg":8,"mod":"RWG","t":"Normal","h":"Normal","y":["cold","ocean","forest","beach"]},
+{"n":"Forest","pg":18,"mod":"MC","t":"Normal","h":"Normal","y":["forest"]},
+{"n":"ForestHills","pg":21,"mod":"MC","t":"Normal","h":"Normal","y":["forest","hills"]},
+{"n":"Birch Forest","pg":23,"mod":"MC","t":"Normal","h":"Normal","y":["forest"]},
+{"n":"Birch Forest Hills","pg":24,"mod":"MC","t":"Normal","h":"Normal","y":["forest","hills"]},
+{"n":"Roofed Forest","pg":25,"mod":"MC","t":"Normal","h":"Normal","y":["dense","spooky","forest"]},
+{"n":"Magical Forest","pg":31,"mod":"TC","t":"Normal","h":"Normal","y":["magical","forest"]},
+{"n":"Boreal Forest","pg":35,"mod":"BoP","t":"Normal","h":"Normal","y":["dense","coniferous","lush","forest"]},
+{"n":"Cherry Blossom Grove","pg":36,"mod":"BoP","t":"Normal","h":"Normal","y":["lush","magical","forest"]},
+{"n":"Coniferous Forest","pg":37,"mod":"BoP","t":"Normal","h":"Normal","y":["dense","coniferous","forest","hills"]},
+{"n":"Dead Forest","pg":39,"mod":"BoP","t":"Normal","h":"Normal","y":["sparse","spooky","dead","forest"]},
+{"n":"Deciduous Forest","pg":40,"mod":"BoP","t":"Normal","h":"Normal","y":["dense","dry","forest"]},
+{"n":"Fen","pg":41,"mod":"BoP","t":"Normal","h":"Normal","y":["wet","dead","forest","swamp"]},
+{"n":"Grove","pg":44,"mod":"BoP","t":"Normal","h":"Normal","y":["dense","lush","forest","plains"]},
+{"n":"Meadow","pg":48,"mod":"BoP","t":"Normal","h":"Normal","y":["lush","forest","plains"]},
+{"n":"Meadow Forest","pg":49,"mod":"BoP","t":"Normal","h":"Normal","y":["lush","forest","plains"]},
+{"n":"Orchard","pg":54,"mod":"BoP","t":"Normal","h":"Normal","y":["sparse","lush","forest","plains"]},
+{"n":"Redwood Forest","pg":56,"mod":"BoP","t":"Normal","h":"Normal","y":["dense","coniferous","forest"]},
+{"n":"Sacred Springs","pg":57,"mod":"BoP","t":"Normal","h":"Normal","y":["dense","wet","lush","magical","forest","mountain"]},
+{"n":"Seasonal Forest","pg":58,"mod":"BoP","t":"Normal","h":"Normal","y":["dense","lush","forest"]},
+{"n":"Shield","pg":59,"mod":"BoP","t":"Normal","h":"Normal","y":["wet","coniferous","ocean","river","forest"]},
+{"n":"Spruce Woods","pg":62,"mod":"BoP","t":"Normal","h":"Normal","y":["dense","coniferous","lush","forest"]},
+{"n":"Woodland","pg":66,"mod":"BoP","t":"Normal","h":"Normal","y":["dense","dry","forest"]},
+{"n":"Cold River","pg":67,"mod":"RWG","t":"Normal","h":"Normal","y":["cold","coniferous","river","forest"]},
+{"n":"Temperate River","pg":68,"mod":"RWG","t":"Normal","h":"Normal","y":["cold","river","forest"]},
+{"n":"Cold Forest","pg":72,"mod":"RWG","t":"Normal","h":"Normal","y":["cold","dense","coniferous","forest","hills"]},
+{"n":"Redwood","pg":73,"mod":"RWG","t":"Normal","h":"Normal","y":["cold","coniferous","forest"]},
+{"n":"Twilight Forest","pg":88,"mod":"TF","t":"Normal","h":"Normal","y":["forest"]},
+{"n":"Dense Twilight Forest","pg":89,"mod":"TF","t":"Normal","h":"Normal","y":["dense","forest"]},
+{"n":"Twilight Highlands","pg":90,"mod":"TF","t":"Normal","h":"Normal","y":["coniferous","forest","mountain"]},
+{"n":"Mushroom Forest","pg":91,"mod":"TF","t":"Normal","h":"Normal","y":["mushroom","forest"]},
+{"n":"Dark Forest","pg":96,"mod":"TF","t":"Normal","h":"Normal","y":["dense","spooky","forest"]},
+{"n":"Enchanted Forest","pg":97,"mod":"TF","t":"Normal","h":"Normal","y":["magical","forest"]},
+{"n":"Dark Forest Center","pg":98,"mod":"TF","t":"Normal","h":"Normal","y":["dense","spooky","magical","forest"]},
+{"n":"Flower Forest","pg":99,"mod":"MC","t":"Normal","h":"Normal","y":["forest","hills"]},
+{"n":"Toxic Everglades","pg":102,"mod":"GT","t":"Normal","h":"Normal","y":["dense","dead","forest","hills"]},
+{"n":"Grassland","pg":116,"mod":"BoP","t":"Normal","h":"Normal","y":["sparse","lush","plains","hills","swamp"]},
+{"n":"Highland","pg":117,"mod":"BoP","t":"Normal","h":"Normal","y":["sparse","mountain","hills"]},
+{"n":"Birch Forest M","pg":135,"mod":"MC","t":"Normal","h":"Normal","y":["hills"]},
+{"n":"Birch Forest Hills M","pg":136,"mod":"MC","t":"Normal","h":"Normal","y":["hills"]},
+{"n":"Roofed Forest M","pg":137,"mod":"MC","t":"Normal","h":"Normal","y":["hills"]},
+{"n":"Plains","pg":161,"mod":"MC","t":"Normal","h":"Normal","y":["plains"]},
+{"n":"Chaparral","pg":165,"mod":"BoP","t":"Normal","h":"Normal","y":["sparse","plains"]},
+{"n":"Flower Field","pg":166,"mod":"BoP","t":"Normal","h":"Normal","y":["lush","plains"]},
+{"n":"Garden","pg":167,"mod":"BoP","t":"Normal","h":"Normal","y":["lush","magical","plains"]},
+{"n":"Lavender Fields","pg":171,"mod":"BoP","t":"Normal","h":"Normal","y":["sparse","lush","plains"]},
+{"n":"Prairie","pg":176,"mod":"BoP","t":"Normal","h":"Normal","y":["sparse","dry","plains"]},
+{"n":"Plains (RWG)","pg":183,"mod":"RWG","t":"Normal","h":"Normal","y":["plains"]},
+{"n":"Twilight Clearing","pg":187,"mod":"TF","t":"Normal","h":"Normal","y":["sparse","plains"]},
+{"n":"Lush River","pg":191,"mod":"BoP","t":"Normal","h":"Normal","y":["river","plains"]},
+{"n":"Origin Valley","pg":192,"mod":"BoP","t":"Normal","h":"Normal","y":["plains"]},
+{"n":"Seasonal Forest Clearing","pg":194,"mod":"BoP","t":"Normal","h":"Normal","y":["plains"]},
+{"n":"Dense Forest","pg":197,"mod":"BoP?","t":"Normal","h":"Normal","y":["plains"]},
+{"n":"Sunflower Plains","pg":198,"mod":"MC","t":"Normal","h":"Normal","y":["plains"]},
+{"n":"Temperate Forest","pg":205,"mod":"RWG","t":"Normal","h":"Normal","y":["plains"]},
+{"n":"Tainted Land","pg":279,"mod":"TC","t":"Normal","h":"Normal","y":["magical","wasteland"]},
+{"n":"River","pg":296,"mod":"MC","t":"Normal","h":"Normal","y":["river"],"q":1},
+{"n":"Ocean Oil Field","pg":298,"mod":"BC","t":"Normal","h":"Normal","y":["ocean","river"],"q":1},
+{"n":"Ocean","pg":321,"mod":"MC","t":"Normal","h":"Normal","y":["ocean"],"q":1},
+{"n":"Deep Ocean","pg":323,"mod":"MC","t":"Normal","h":"Normal","y":["ocean"],"q":1},
+{"n":"Eerie","pg":347,"mod":"TC","t":"Normal","h":"Normal","y":["spooky","magical"],"q":1},
+{"n":"Eldritch","pg":348,"mod":"TC","t":"Normal","h":"Normal","y":["spooky","end","magical"],"q":1},
+{"n":"Bog","pg":34,"mod":"BoP","t":"Normal","h":"Damp","y":["wet","dead","forest","swamp"]},
+{"n":"Jade Cliffs","pg":45,"mod":"BoP","t":"Normal","h":"Damp","y":["dense","forest","mountain"]},
+{"n":"Mangrove","pg":46,"mod":"BoP","t":"Normal","h":"Damp","y":["wet","lush","ocean","river","forest"]},
+{"n":"Mystic Grove","pg":51,"mod":"BoP","t":"Normal","h":"Damp","y":["wet","lush","magical","forest"]},
+{"n":"Kelp Forest","pg":52,"mod":"BoP","t":"Normal","h":"Damp","y":["ocean","river","forest"]},
+{"n":"Ominous Woods","pg":53,"mod":"BoP","t":"Normal","h":"Damp","y":["spooky","dead","magical","forest","swamp"]},
+{"n":"Silkglades","pg":60,"mod":"BoP","t":"Normal","h":"Damp","y":["spooky","dead","forest","swamp"]},
+{"n":"Sludgepit","pg":61,"mod":"BoP","t":"Normal","h":"Damp","y":["wet","spooky","dead","forest","swamp","wasteland"]},
+{"n":"Temperate Rainforest","pg":63,"mod":"BoP","t":"Normal","h":"Damp","y":["wet","coniferous","lush","forest","hills"]},
+{"n":"Wetland","pg":65,"mod":"BoP","t":"Normal","h":"Damp","y":["dense","wet","lush","forest","swamp"]},
+{"n":"Firefly Forest","pg":94,"mod":"TF","t":"Normal","h":"Damp","y":["lush","forest"]},
+{"n":"Dense Mushroom Forest","pg":95,"mod":"TF","t":"Normal","h":"Damp","y":["mushroom","forest"]},
+{"n":"Moor","pg":118,"mod":"BoP","t":"Normal","h":"Damp","y":["sparse","wet","hills","swamp"]},
+{"n":"Land of Lakes","pg":190,"mod":"BoP","t":"Normal","h":"Damp","y":["wet","plains"]},
+{"n":"Swampland","pg":259,"mod":"MC","t":"Normal","h":"Damp","y":["wet","swamp"]},
+{"n":"Bayou","pg":260,"mod":"BoP","t":"Normal","h":"Damp","y":["wet","lush","ocean","river","swamp"]},
+{"n":"Dead Swamp","pg":262,"mod":"BoP","t":"Normal","h":"Damp","y":["sparse","spooky","dead","swamp"]},
+{"n":"Lush Swamp","pg":266,"mod":"BoP","t":"Normal","h":"Damp","y":["wet","lush","ocean","river","swamp"]},
+{"n":"Marsh","pg":267,"mod":"BoP","t":"Normal","h":"Damp","y":["sparse","wet","lush","ocean","river","swamp"]},
+{"n":"Quagmire","pg":270,"mod":"BoP","t":"Normal","h":"Damp","y":["wet","spooky","dead","swamp","wasteland"]},
+{"n":"Twilight Swamp","pg":274,"mod":"TF","t":"Normal","h":"Damp","y":["wet","swamp"]},
+{"n":"Land of Lakes Marsh","pg":276,"mod":"BoP","t":"Normal","h":"Damp","y":["wet","swamp"]},
+{"n":"Swampland M","pg":277,"mod":"MC","t":"Normal","h":"Damp","y":["wet","swamp"]},
+{"n":"Coral Reef","pg":303,"mod":"BoP","t":"Normal","h":"Damp","y":["ocean","river"],"q":1},
+{"n":"Twilight Stream","pg":319,"mod":"TF","t":"Normal","h":"Damp","y":["river"],"q":1},
+{"n":"Twilight Lake","pg":345,"mod":"TF","t":"Normal","h":"Damp","y":["ocean"],"q":1},
+{"n":"Oak Savanna","pg":93,"mod":"TF","t":"Warm","h":"Arid","y":["sparse","forest"]},
+{"n":"Savanna Plateau M","pg":141,"mod":"MC","t":"Warm","h":"Arid","y":["hot","sparse","dry","savanna","hills"]},
+{"n":"Crag","pg":154,"mod":"BoP","t":"Warm","h":"Arid","y":["dry","spooky","dead","mountain","wasteland"]},
+{"n":"Savanna Plateau","pg":163,"mod":"MC","t":"Warm","h":"Arid","y":["hot","sparse","savanna","plains"]},
+{"n":"Hot Plains","pg":181,"mod":"RWG","t":"Warm","h":"Arid","y":["hot","sparse","savanna","plains"]},
+{"n":"Dry River","pg":188,"mod":"BoP?","t":"Warm","h":"Arid","y":["hot","dry","plains","sandy"]},
+{"n":"Xeric Shrubland","pg":196,"mod":"BoP","t":"Warm","h":"Arid","y":["hot","plains","sandy"]},
+{"n":"Hot Desert","pg":224,"mod":"RWG","t":"Warm","h":"Arid","y":["hot","dry","sandy"]},
+{"n":"Wasteland","pg":287,"mod":"BoP","t":"Warm","h":"Arid","y":["sparse","spooky","dead","wasteland"],"q":1},
+{"n":"JungleEdge","pg":22,"mod":"MC","t":"Warm","h":"Normal","y":["hot","wet","jungle","forest"]},
+{"n":"Canyon","pg":111,"mod":"BoP","t":"Warm","h":"Normal","y":["hot","sparse","dry","mountain","hills","sandy"]},
+{"n":"Canyon Ravine","pg":112,"mod":"BoP","t":"Warm","h":"Normal","y":["hot","dry","hills","sandy"]},
+{"n":"JungleEdge M","pg":134,"mod":"MC","t":"Warm","h":"Normal","y":["hot","hills"]},
+{"n":"Fire Swamp","pg":275,"mod":"TF","t":"Warm","h":"Normal","y":["hot","swamp","wasteland"]},
+{"n":"MushroomIslandShore","pg":2,"mod":"MC","t":"Warm","h":"Damp","y":["mushroom","beach"]},
+{"n":"Wet Ocean","pg":10,"mod":"RWG","t":"Warm","h":"Damp","y":["hot","wet","jungle","ocean","beach"]},
+{"n":"Ocean Oasis","pg":11,"mod":"RWG","t":"Warm","h":"Damp","y":["hot","wet","jungle","ocean","beach"]},
+{"n":"Fungi Forest","pg":43,"mod":"BoP","t":"Warm","h":"Damp","y":["wet","lush","mushroom","magical","forest","swamp"]},
+{"n":"Rainforest","pg":55,"mod":"BoP","t":"Warm","h":"Damp","y":["dense","wet","jungle","lush","forest","hills"]},
+{"n":"JungleHills","pg":106,"mod":"MC","t":"Warm","h":"Damp","y":["hot","dense","wet","jungle","hills"]},
+{"n":"Jungle M","pg":133,"mod":"MC","t":"Warm","h":"Damp","y":["hot","wet","hills"]},
+{"n":"Eucalyptus Forest","pg":189,"mod":"BoP","t":"Warm","h":"Damp","y":["hot","wet","plains"]},
+{"n":"Oasis","pg":204,"mod":"RWG","t":"Warm","h":"Damp","y":["hot","wet","plains"]},
+{"n":"Wet River","pg":311,"mod":"RWG","t":"Warm","h":"Damp","y":["hot","wet","jungle","river"],"q":1},
+{"n":"River Oasis","pg":312,"mod":"RWG","t":"Warm","h":"Damp","y":["hot","wet","jungle","river"],"q":1},
+{"n":"Mesa Plateau F M","pg":101,"mod":"MC","t":"Hot","h":"Arid","y":["hot","dry","forest","sandy"]},
+{"n":"DesertHills","pg":105,"mod":"MC","t":"Hot","h":"Arid","y":["hot","dry","hills","sandy"]},
+{"n":"Savanna M","pg":140,"mod":"MC","t":"Hot","h":"Arid","y":["hot","sparse","dry","savanna","hills"]},
+{"n":"Mesa","pg":143,"mod":"MC","t":"Hot","h":"Arid","y":["mesa","sandy"]},
+{"n":"Mesa Plateau F","pg":144,"mod":"MC","t":"Hot","h":"Arid","y":["sparse","mesa","sandy"]},
+{"n":"Mesa Plateau","pg":145,"mod":"MC","t":"Hot","h":"Arid","y":["mesa","sandy"]},
+{"n":"Volcano","pg":159,"mod":"BoP","t":"Hot","h":"Arid","y":["hot","dry","mountain","wasteland"]},
+{"n":"Savanna","pg":162,"mod":"MC","t":"Hot","h":"Arid","y":["hot","sparse","savanna","plains"]},
+{"n":"Brushland","pg":164,"mod":"BoP","t":"Hot","h":"Arid","y":["hot","dry","savanna","plains"]},
+{"n":"Outback","pg":175,"mod":"BoP","t":"Hot","h":"Arid","y":["hot","dry","savanna","plains","sandy"]},
+{"n":"Scrubland","pg":177,"mod":"BoP","t":"Hot","h":"Arid","y":["hot","sparse","dry","savanna","plains"]},
+{"n":"Polar Chasm","pg":193,"mod":"BoP","t":"Hot","h":"Arid","y":["hot","dry","savanna","plains"]},
+{"n":"Spectral Garden","pg":195,"mod":"BoP","t":"Hot","h":"Arid","y":["hot","dry","savanna","plains"]},
+{"n":"Desert M","pg":199,"mod":"MC","t":"Hot","h":"Arid","y":["hot","dry","plains","sandy"]},
+{"n":"Mesa (Bryce)","pg":202,"mod":"MC","t":"Hot","h":"Arid","y":["hot","dry","plains","sandy"]},
+{"n":"Mesa Plateau M","pg":203,"mod":"MC","t":"Hot","h":"Arid","y":["hot","dry","plains","sandy"]},
+{"n":"Desert","pg":208,"mod":"MC","t":"Hot","h":"Arid","y":["hot","dry","sandy"]},
+{"n":"Desert Oil Field","pg":213,"mod":"BC","t":"Hot","h":"Arid","y":["sandy"]},
+{"n":"Lush Desert","pg":218,"mod":"BoP","t":"Hot","h":"Normal","y":["hot","dry","savanna","lush","sandy"]},
+{"n":"Oasis","pg":219,"mod":"BoP","t":"Hot","h":"Normal","y":["hot","dry","jungle","lush","sandy"]},
+{"n":"Tropics","pg":5,"mod":"BoP","t":"Hot","h":"Damp","y":["wet","jungle","lush","ocean","river","beach"]},
+{"n":"Bamboo Forest","pg":33,"mod":"BoP","t":"Hot","h":"Damp","y":["dense","jungle","lush","forest"]},
+{"n":"Corrupted Sands","pg":217,"mod":"BoP","t":"Hellish","h":"Arid","y":["spooky","nether","sandy"]},
+{"n":"Boneyard","pg":281,"mod":"BoP","t":"Hellish","h":"Arid","y":["spooky","nether","wasteland"]},
+{"n":"Phantasmagoric Inferno","pg":356,"mod":"BoP","t":"Hellish","h":"Arid","y":["spooky","nether"],"q":1},
+{"n":"Undergarden","pg":360,"mod":"BoP","t":"Hellish","h":"Arid","y":["jungle","spooky","nether"],"q":1},
+{"n":"Visceral Heap","pg":361,"mod":"BoP","t":"Hellish","h":"Arid","y":["spooky","nether"],"q":1}];
+</script>
+
+<script id="core">
+/* Pure planner logic: no DOM. tests/planner.test.mjs loads this block under Node. */
+globalThis.BeeCore=(()=>{
+const ROLE=/\s+(Drone|Princess|Queen)$/i;
+/* GTNH lists contributor credits among a mutation's conditions ("Inspired by [name§r, ...]",
+   split over several strings with § colour codes). They aren't requirements: drop them. */
+const isCredit=c=>/^\s*Inspired by/i.test(c)||(/§r/.test(c)&&/^\s*\[|,\s*$|\]\s*$/.test(c));
+const cleanCond=c=>c.replace(/§./g,'').replace(/\s+/g,' ').trim();
+function normConds(raw){
+  const arr=Array.isArray(raw)?raw:raw&&typeof raw==='object'?Object.values(raw):raw==null?[]:[raw];
+  return arr.map(String).filter(c=>!isCredit(c)).map(cleanCond).filter(Boolean);
+}
+// kinds in display order; first matching pattern wins
+const KINDS=[
+  ['foundation','Foundation blocks',/as a foundation\.?$/i],
+  ['dimension','Dimensions',/^Required Dimension/i],
+  ['biome','Biomes',/biome/i],
+  ['temperature','Temperature',/temperature/i],
+  ['humidity','Humidity',/humidity/i],
+  ['time','Time, moon and date',/^During |^Occurs between|\bnight\b|\bday\b|moon/i],
+  ['machine','Machines',/machine/i],
+  ['other','Other',/.^/],
+];
+const BONUS=/^Better success/i;
+const condKind=c=>BONUS.test(c)?'bonus':(KINDS.find(([k,,re])=>re.test(c))||['other'])[0];
+const isReq=c=>!BONUS.test(c);
+// short label for lists: "Requires Block of Platinum as a foundation." -> "Block of Platinum"
+const condLabel=c=>c.replace(/^Requires (.+?) as a foundation\.?$/i,'$1').replace(/^Required (Dimension|Biome) /i,'').replace(/\.$/,'');
+const unmet=(m,met)=>m.cond.filter(c=>isReq(c)&&!(met&&met.has(c)));
+// every distinct condition: kind, how many mutations use it
+function condIndex(M){
+  const idx=new Map();
+  for(const m of M)for(const c of new Set(m.cond)){const e=idx.get(c)||{c,kind:condKind(c),n:0};e.n++;idx.set(c,e)}
+  return idx;
+}
+/* Several mods register species with the same display name (two "Diamond"s, two "Certus").
+   When the dump has Forestry UIDs (aId/bId/resultId), same-name species with different UIDs
+   become separate species labelled by mod: "Diamond (GT)", "Diamond (Extra Bees)". */
+const MODS={gregtech:'GT',gt:'GT',gtpp:'GT++',miscutils:'GT++',forestry:'Forestry',extrabees:'Extra Bees',binnie:'Extra Bees',
+  magicbees:'Magic Bees',gendustry:'Gendustry',morebees:'More Bees',computronics:'Computronics',bartworks:'BartWorks',
+  thaumicbases:'Thaumic Bases',tconstruct:"Tinkers'",gtnh:'GTNH',careerbees:'Career Bees',meatballcraft:'MeatballCraft'};
+const modTag=id=>{const p=String(id).split(/[.:]/)[0];return MODS[p.toLowerCase()]||p};
+const nameOf=x=>x&&typeof x==='object'?x.name??x.displayName??x.uid:x;
+const idOf=x=>x&&typeof x==='object'?x.uid??x.UID:undefined;
+function normMutations(list){
+  const ms=list.map(m=>({
+    a:m.aName??nameOf(m.a??m.allele1),b:m.bName??nameOf(m.b??m.allele2),r:m.rName??nameOf(m.result??m.r),
+    aId:m.aId??idOf(m.allele1),bId:m.bId??idOf(m.allele2),rId:m.rId??m.resultId??idOf(m.result),
+    c:+(m.chance??m.c)||0,cond:m.conditions??m.specialConditions??m.cond??[]}))
+   .filter(m=>m.a&&m.b&&m.r).map(m=>({a:String(m.a).trim(),b:String(m.b).trim(),r:String(m.r).trim(),
+     aId:m.aId==null?undefined:String(m.aId),bId:m.bId==null?undefined:String(m.bId),rId:m.rId==null?undefined:String(m.rId),
+     c:m.c,cond:normConds(m.cond)}));
+  let mx=0;for(const m of ms)mx=Math.max(mx,m.c);
+  if(mx>0&&mx<=1)ms.forEach(m=>m.c*=100);
+  // name -> distinct ids; only names with 2+ ids get relabelled
+  const ids=new Map();
+  for(const m of ms)for(const k of['a','b','r'])if(m[k+'Id']){if(!ids.has(m[k]))ids.set(m[k],new Set());ids.get(m[k]).add(m[k+'Id'])}
+  const lab=new Map();
+  for(const[n,set]of ids){if(set.size<2)continue;
+    const tags=[...set].map(modTag),clash=t=>tags.filter(x=>x===t).length>1;
+    for(const id of set)lab.set(n+'\u0001'+id,`${n} (${clash(modTag(id))?id:modTag(id)})`)}
+  return ms.map(m=>{const o={a:m.a,b:m.b,r:m.r,c:m.c,cond:m.cond};
+    for(const k of['a','b','r']){const id=m[k+'Id'];if(id){o[k+'Id']=id;o[k+'Name']=m[k];o[k]=lab.get(m[k]+'\u0001'+id)||m[k]}}
+    return o});
+}
+// display name -> its labelled species, for names shared by several species
+function variants(M){
+  const v=new Map();
+  for(const m of M)for(const k of['a','b','r'])if(m[k+'Name']&&m[k]!==m[k+'Name']){const s=v.get(m[k+'Name'])||new Set();s.add(m[k]);v.set(m[k+'Name'],s)}
+  return new Map([...v].map(([n,s])=>[n,[...s].sort()]));
+}
+// names the species list shows as shared, when the mutation list has no ids to split them
+function unsplitNames(M,species){
+  if(!Array.isArray(species)||M.some(m=>m.aId||m.bId||m.rId))return[]; // a dump with ids has already split them
+  const ids=new Map();for(const x of species)if(x&&x.name!=null&&x.uid!=null){const n=String(x.name);if(!ids.has(n))ids.set(n,new Set());ids.get(n).add(String(x.uid))}
+  const V=variants(M);return[...ids].filter(([n,s])=>s.size>1&&!V.has(n)).map(([n])=>n).sort();
+}
+/* AE2 reports bees by label only, so a stock name shared by several species is ambiguous.
+   `choice` maps such a name to the variant the user says they hold; unchosen ones are left out. */
+function resolveStock(stock,V,choice={}){
+  const out={},open=[];
+  const put=(k,v)=>{const s=out[k]||(out[k]={princess:0,drone:0,queen:0,hybrid:0,hp:0,hd:0,mix:[]});for(const r of['princess','drone','queen','hybrid','hp','hd'])s[r]+=v[r]||0;for(const x of v.mix||[])if(!s.mix.includes(x))s.mix.push(x)};
+  for(const[k,v]of Object.entries(stock)){const vs=V.get(k);if(!vs)put(k,v);else if(vs.includes(choice[k]))put(choice[k],v);else open.push(k)}
+  return{stock:out,open};
+}
+/* Bee stacks -> {species: counts}. `ids` maps species UIDs to planner names (speciesKeys);
+   a stack whose genome was read (activeId, see decodeBees) uses it, so "Lapis Drone"
+   lands on "Lapis (GT)" or "Lapis (Extra Bees)". Otherwise the label decides. */
+function normStock(bees,ids=new Map()){
+  const stock={};
+  for(const b of bees){
+    const label=String(b.label??'');
+    const sp=String((b.activeId&&ids.get(b.activeId))||b.active||b.species||label.replace(ROLE,'')).trim();if(!sp)continue;
+    let role=String(b.role||(label.match(ROLE)||[,'drone'])[1]).toLowerCase();
+    if(!['princess','drone','queen'].includes(role))role='drone';
+    const s=stock[sp]||(stock[sp]={princess:0,drone:0,queen:0,hybrid:0,hp:0,hd:0,mix:[]});
+    const n=+b.size||1;s[role]+=n;
+    const other=b.activeId&&b.inactiveId?(b.inactiveId!==b.activeId?ids.get(b.inactiveId)||b.inactiveId:null):b.inactive&&String(b.inactive).trim()!==sp?String(b.inactive).trim():null;
+    // hybrids: `hp` princesses/queens, `hd` drones, `mix` the species they carry hidden
+    if(other){s.hybrid+=n;s[role==='drone'?'hd':'hp']+=n;if(!s.mix.includes(other))s.mix.push(other)}
+  }
+  return stock;
+}
+// species UID -> the name the planner uses for it (split names carry their mod)
+function speciesKeys(M){
+  const k=new Map();for(const m of M)for(const x of['a','b','r'])if(m[x+'Id'])k.set(m[x+'Id'],m[x]);return k;
+}
+/* Minimal reader for Minecraft's binary NBT (big-endian, named tags). */
+function parseNBT(u){
+  const dv=new DataView(u.buffer,u.byteOffset,u.byteLength),td=new TextDecoder();let p=0;
+  const str=()=>{const n=dv.getUint16(p);p+=2;const s=td.decode(u.subarray(p,p+n));p+=n;return s};
+  const num=(get,size)=>{const v=dv[get](p);p+=size;return v};
+  const arr=(n,f)=>{const a=[];for(let i=0;i<n;i++)a.push(f());return a};
+  const val=t=>{switch(t){
+    case 1:return num('getInt8',1);case 2:return num('getInt16',2);case 3:return num('getInt32',4);
+    case 4:return Number(num('getBigInt64',8));case 5:return num('getFloat32',4);case 6:return num('getFloat64',8);
+    case 7:{const n=num('getInt32',4),v=[...u.subarray(p,p+n)];p+=n;return v}
+    case 8:return str();
+    case 9:{const et=num('getUint8',1),n=num('getInt32',4);return arr(n,()=>val(et))}
+    case 10:{const o={};for(let ct;(ct=num('getUint8',1))!==0;){const k=str();o[k]=val(ct)}return o}
+    case 11:return arr(num('getInt32',4),()=>num('getInt32',4));
+    case 12:return arr(num('getInt32',4),()=>Number(num('getBigInt64',8)));
+    default:throw new Error('unknown NBT tag '+t)}};
+  if(num('getUint8',1)!==10)throw new Error('NBT root is not a compound');
+  str();return val(10);
+}
+// Forestry genome: Genome.Chromosomes[{Slot, UID0 (active), UID1 (inactive)}]; slot 0 is the species
+function beeSpecies(nbt){
+  const ch=nbt&&nbt.Genome&&nbt.Genome.Chromosomes;if(!Array.isArray(ch))return null;
+  const at=n=>ch.find(c=>c&&c.Slot===n),s=at(0);if(!s||!s.UID0)return null;
+  // the expressed (active) temperature and humidity tolerance genes
+  const t=at(4),h=at(7),f=at(3);
+  return{activeId:s.UID0,inactiveId:s.UID1||s.UID0,...(t&&t.UID0?{tTol:t.UID0}:{}),...(h&&h.UID0?{hTol:h.UID0}:{}),...(f&&f.UID0?{fert:f.UID0}:{})};
+}
+const hexBytes=h=>{const u=new Uint8Array(h.length>>1);for(let i=0;i<u.length;i++)u[i]=parseInt(h.substr(i*2,2),16);return u};
+async function gunzip(u){return new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}
+/* beedump writes each stack's NBT (gzip, as hex) when the server allows it. Read the
+   species from it; drop the bytes. Stacks that fail to decode keep their label. */
+async function decodeBees(bees){
+  return Promise.all(bees.map(async b=>{
+    const{nbt,...rest}=b;if(typeof nbt!=='string'||!nbt)return rest;
+    try{const g=beeSpecies(parseNBT(await gunzip(hexBytes(nbt))));return g?{...rest,...g}:rest}catch(e){return rest}
+  }));
+}
+/* Which species gene a bee shows is Forestry's dominance rule, not the gene's slot: when
+   the first (UID0) is recessive and the second dominant, the bee shows the second. The
+   dump has no dominance, but the item label always names the shown species, so a label
+   that names the second gene (and not the first) swaps them. Idempotent. */
+function orientBees(bees,ids=new Map()){
+  const base=s=>String(s||'').replace(/\s+\([^)]*\)$/,'').trim().toLowerCase();
+  return bees.map(b=>{
+    if(!b.activeId||!b.inactiveId||b.activeId===b.inactiveId)return b;
+    const L=base(String(b.label||'').replace(ROLE,'')),a=base(ids.get(b.activeId)),i=base(ids.get(b.inactiveId));
+    return L&&i===L&&a!==L?{...b,activeId:b.inactiveId,inactiveId:b.activeId}:b;
+  });
+}
+// species you hold at all (any princess, queen or drone); `add` = bees you have elsewhere
+function owned(stock,{both=false,add=[],drop=[]}={}){
+  const s=new Set();
+  for(const[k,v]of Object.entries(stock)){if(drop.includes(k))continue;const p=v.princess+v.queen,d=v.drone;if(both?(p>0&&d>0):(p+d>0))s.add(k)}
+  add.forEach(k=>s.add(k));return s;
+}
+// species you hold a princess (or queen) of; bees added by hand count as a full pair
+function princesses(stock,{add=[],drop=[]}={}){
+  const s=new Set();
+  for(const[k,v]of Object.entries(stock))if(!drop.includes(k)&&v.princess+v.queen>0)s.add(k);
+  add.forEach(k=>s.add(k));return s;
+}
+// how many princesses (and queens) of each species you hold; bees added by hand count as one
+function princessCounts(stock,{add=[],drop=[]}={}){
+  const c=new Map();
+  for(const[k,v]of Object.entries(stock))if(!drop.includes(k)&&v.princess+v.queen>0)c.set(k,v.princess+v.queen);
+  for(const k of add)if(!c.has(k))c.set(k,1);
+  return c;
+}
+// drones you hold per species (a species added by hand counts as plenty)
+function droneCounts(stock,{add=[],drop=[]}={}){
+  const c=new Map();
+  for(const[k,v]of Object.entries(stock))if(!drop.includes(k))c.set(k,v.drone);
+  for(const k of add)if(!c.has(k))c.set(k,Infinity);
+  return c;
+}
+// species no mutation produces: their princesses come from hives
+const hiveSpecies=M=>{const r=new Set(M.map(m=>m.r)),h=new Set();for(const m of M)for(const s of[m.a,m.b])if(!r.has(s))h.add(s);return h};
+const eff=(m,mult=1)=>Math.min(100,m.c*mult);
+/* Expected attempts for one success, adjusted for conditions the user hasn't marked as met:
+   mode 'ignore' (default), 'penalty' (+50 attempts per unmet condition) or 'exclude' (never
+   use). `avoid:true` is the old checkbox and means 'penalty' with nothing marked met. */
+/* ---- Climate. The housing must meet a mutation's temperature/humidity condition, and the
+   queen (the princess side) must tolerate that climate or she won't work. Her range is her
+   species' native climate widened by her tolerance genes. Species climates come from
+   beedump's species list; tolerance genes from owned princess/queen stacks (decodeBees).
+   A princess you'd breed new gets her species' default genes: opts.defTol holds those for
+   GregTech bees; others are checked with no tolerance and marked as a guess. */
+const TEMPS=['Icy','Cold','Normal','Warm','Hot','Hellish'],HUMS=['Arid','Normal','Damp'];
+const ix=(list,w)=>list.findIndex(x=>x.toLowerCase()===String(w).toLowerCase());
+// what climate a mutation needs: {t:[lo,hi], h:[lo,hi]} as indexes into TEMPS/HUMS
+function climateNeed(m){
+  const need={};
+  for(const c of m.cond){
+    let x=c.match(/temperature between (\w+) and (\w+)/i);
+    if(x){const a=ix(TEMPS,x[1]),b=ix(TEMPS,x[2]);if(a>=0&&b>=0)need.t=[Math.min(a,b),Math.max(a,b)];continue}
+    if((x=c.match(/Requires (\w+) temperature/i))&&ix(TEMPS,x[1])>=0){const a=ix(TEMPS,x[1]);need.t=[a,a];continue}
+    if((x=c.match(/Requires (\w+) humidity/i))&&ix(HUMS,x[1])>=0){const a=ix(HUMS,x[1]);need.h=[a,a]}
+  }
+  return need;
+}
+// "forestry.toleranceBoth3" -> [down, up]
+function tolRange(uid){
+  const x=String(uid||'').match(/tolerance(None|Both|Up|Down)(\d*)/i);if(!x)return[0,0];
+  const n=+x[2]||0,k=x[1].toLowerCase();return k==='both'?[n,n]:k==='up'?[0,n]:k==='down'?[n,0]:[0,0];
+}
+/* Species default genes and products, from the generated GT_BEES block (GregTech bees only).
+   speciesTol: planner name -> default tolerance ranges; speciesInfo: planner name -> entry. */
+const speciesInfo=(ids,data=globalThis.GT_BEES)=>{const o=new Map();for(const[u,n]of ids){const b=data&&data.bees[u];if(b)o.set(n,b)}return o};
+const speciesTol=info=>new Map([...info].map(([n,b])=>[n,{t:b.t,h:b.h}]));
+// where a species can work and where it is in its exact native climate, as a pseudo-need for biomeRange
+function livesIn(cl,tol={t:[0,0],h:[0,0]}){
+  const t=ix(TEMPS,cl.t),h=ix(HUMS,cl.h);if(t<0||h<0)return null;
+  return{t:[Math.max(0,t-tol.t[0]),Math.min(5,t+tol.t[1])],h:[Math.max(0,h-tol.h[0]),Math.min(2,h+tol.h[1])],nt:[t,t],nh:[h,h]};
+}
+/* Product search. Whole words first, so "tin" finds Tin and not "Tiny Pile of Ash"; if no bee
+   matches that way, words match from their start, so "osm" works while typing.
+   A bee matches on what it drops, or on what its combs turn into (listed after the rest). */
+function whoMakes(info,q,data=globalThis.GT_BEES){
+  const ws=String(q).toLowerCase().split(/\s+/).filter(Boolean);if(!ws.length||!data)return[];
+  for(const same of[(x,w)=>x===w,(x,w)=>x.startsWith(w)]){
+  const hit=n=>{const t=n.toLowerCase().split(/[^a-z0-9]+/);return ws.every(w=>t.some(x=>same(x,w)))};
+  const out=[];
+  for(const[name,b]of info){
+    const all=[...b.p.map(([n,c])=>({n,c})),...(b.q||[]).map(([n,c])=>({n,c,special:true}))];
+    const direct=all.filter(x=>hit(x.n));
+    const via=direct.length?[]:all.filter(x=>{const k=data.combs[x.n];return k&&[...(k.c||[]).map(y=>y[0]),k.r&&k.r[0],k.f].some(y=>y&&hit(y.replace(/^[\d,]+ L |^\d+ /,'')))});
+    const m=direct.length?direct:via;
+    if(m.length)out.push({name,b,hits:m.map(x=>x.n),via:!direct.length,best:Math.max(...m.map(x=>x.c))});
+  }
+  if(out.length)return out.sort((x,y)=>x.via-y.via||y.best-x.best||x.name.localeCompare(y.name));
+  }
+  return[];
+}
+// what a comb gives, as text lines
+function combText(n,data=globalThis.GT_BEES){
+  const k=data&&data.combs[n];if(!k)return[];const o=[];
+  if(k.r)o.push(`4 combs → ${k.r[0]} (chemical reactor, ${k.r[1]})`);
+  if(k.f)o.push(`1 comb → ${k.f} (fluid extractor)`);
+  if(k.c&&k.c.length)o.push('1 comb → '+k.c.map(([a,c])=>`${a} ${c}%`).join(', ')+(k.more?' and more':'')+' (centrifuge)');
+  return o;
+}
+/* Biomes (with their Book of Biomes page) where step m can run: the princess works there and
+   the mutation's own climate and biome conditions hold. null = can't say (her climate is
+   unknown, or a biome condition isn't understood); [] = no listed biome fits.
+   `stay`: name of the biome the step before used, listed first when it still fits.
+   Otherwise familiar biomes first: vanilla (base biomes before their hills and plateaus), then mods; rare "M" variants and unchecked pages last. */
+const BOOK_MODS=['MC','BoP','RWG','TF','TC'];
+const bareBiome=n=>n.toLowerCase().replace(/ biome$/,'').replace(/[^a-z]/g,'');
+function stepBiomes(s,m,opts={},stay,book=globalThis.BOOK_BIOMES){
+  const cl=opts.climate&&opts.climate.get(s);if(!cl||!book)return null;
+  const need=climateNeed(m),rules=[];
+  for(const c of m.cond){
+    let x;if(condKind(c)!=='biome')continue;
+    if(x=c.match(/^Required Biome (.+?)\.?$/i)){const n=bareBiome(x[1]);rules.push(b=>bareBiome(b.n)===n)}
+    else if(x=c.match(/within biomes like: \[(.+)\]/i)||c.match(/within an? (\w+) biome/i)){const t=x[1].toLowerCase().split(/\s*,\s*/);rules.push(b=>t.every(y=>b.y.includes(y)))}
+    else return null;
+  }
+  // every princess of s you hold that can do this step must be fine there
+  const held=opts.tol&&opts.tol.get(s)||[],guess=[opts.defTol&&opts.defTol.get(s)||{t:[0,0],h:[0,0]}];
+  const meets=(a,b)=>!b||(a[0]<=b[1]&&b[0]<=a[1]);
+  const L=(held.length?held:guess).map(g=>livesIn(cl,g)).filter(l=>l&&meets(l.t,need.t)&&meets(l.h,need.h));
+  if(!L.length)return ix(TEMPS,cl.t)<0||ix(HUMS,cl.h)<0?null:[];
+  const within=(v,r)=>!r||(v>=r[0]&&v<=r[1]);
+  const fit=book.filter(b=>{const t=ix(TEMPS,b.t),h=ix(HUMS,b.h);return within(t,need.t)&&within(h,need.h)&&L.every(l=>within(t,l.t)&&within(h,l.h))&&rules.every(f=>f(b))});
+  const rank=b=>(b.n===stay?-100:0)+(b.q?10:0)+(/ M$/.test(b.n)?9.5:/Hills$|Plateau|Shore$|Edge$|\(/.test(b.n)?.5:0)+(i=>i<0?9:i)(BOOK_MODS.indexOf(b.mod));
+  return fit.sort((a,b)=>rank(a)-rank(b)||a.pg-b.pg);
+}
+const tolName=r=>!r[0]&&!r[1]?'None':r[0]===r[1]?'Both '+r[0]:r[0]?'Down '+r[0]+(r[1]?' Up '+r[1]:''):'Up '+r[1];
+// one axis: can a bee native at n with tolerance [d,u] work somewhere in [lo,hi]? if not, how far off
+function axisFit(n,[d,u],need){
+  if(!need)return{ok:true};
+  const[lo,hi]=need;if(hi<n-d)return{ok:false,down:n-hi};if(lo>n+u)return{ok:false,up:lo-n};return{ok:true};
+}
+/* Can a princess of species s work in mutation m's climate?
+   opts.climate: Map species -> {t,h} native names; opts.tol: Map species -> [{t:[d,u],h:[d,u]}]
+   of owned princesses/queens. Returns null when the step needs no climate or s's climate is unknown. */
+function princessFit(s,m,opts={}){
+  const need=climateNeed(m);if(!need.t&&!need.h)return null;
+  const cl=opts.climate&&opts.climate.get(s);if(!cl)return null;
+  const nt=ix(TEMPS,cl.t),nh=ix(HUMS,cl.h);
+  const check=g=>{const t=axisFit(nt,g.t,nt<0?null:need.t),h=axisFit(nh,g.h,nh<0?null:need.h);return{ok:t.ok&&h.ok,t,h,g}};
+  const mine=(opts.tol&&opts.tol.get(s))||[];
+  if(mine.length){const all=mine.map(check);return{...(all.find(r=>r.ok)||all[0]),known:true,native:cl,need}}
+  const def=opts.defTol&&opts.defTol.get(s); // a bred princess gets her species' default genes
+  return{...check(def||{t:[0,0],h:[0,0]}),known:false,def:!!def,native:cl,need};
+}
+/* The biome numbers behind each climate, as Forestry (GTNH ForestryMC) reads them:
+   temperature: Icy <=0.00 < Cold <=0.35 < Normal <=0.85 < Warm <=1.00 < Hot; Hellish is any
+   Nether-type biome, whatever its number. Humidity (rainfall): Arid <0.30 <= Normal <=0.85 < Damp. */
+const T_CUT=[0,0.35,0.85,1.0],H_CUT=[0.3,0.85];
+const f2=x=>x.toFixed(2);
+function biomeRange(axis,[lo,hi]){
+  if(axis==='t'){
+    const nether=hi===5;if(nether&&lo===5)return'a Nether biome';
+    const top=Math.min(hi,4),a=lo>0?T_CUT[lo-1]:null,b=top<4?T_CUT[top]:null;
+    if(a==null&&b==null)return nether?'any temp':'any temp except a Nether biome';
+    const r=a!=null&&b!=null?`>${f2(a)} to ${f2(b)}`:a!=null?`>${f2(a)}`:`≤${f2(b)}`;
+    return'temp '+r+(nether?', or a Nether biome':'');
+  }
+  const a=lo===1?`${f2(H_CUT[0])}`:lo===2?`>${f2(H_CUT[1])}`:null,b=hi===0?`<${f2(H_CUT[0])}`:hi===1?`${f2(H_CUT[1])}`:null;
+  if(!a&&!b)return'any humidity';
+  return'humidity '+(a&&b?`${a} to ${b}`:a?(lo===1?'≥'+a:a):b?(hi===1?'≤'+b:b):'any');
+}
+// "biome temp >1.00, humidity <0.30" for a step's climate needs, or '' when it has none
+function biomeText(m){
+  const n=climateNeed(m);return[n.t&&biomeRange('t',n.t),n.h&&biomeRange('h',n.h)].filter(Boolean).join(', ');
+}
+// extra cost the solver adds when the princess side can't take the step's climate:
+// she needs tolerance bred or imprinted first. A preference, not a ban.
+const CLIMATE=25;
+const fitCost=(s,m,opts)=>{const f=princessFit(s,m,opts);return f&&!f.ok?CLIMATE:0};
+/* Hybrid parents: about half the attempts pair the wrong species genes, so a step whose
+   princess side (or drone side) you only hold as hybrids costs about twice the attempts.
+   opts.hybrid = {p: species whose princesses are all hybrids, d: same for drones}. */
+function hybridSets(stock){
+  const p=new Set(),d=new Set();
+  for(const[k,v]of Object.entries(stock)){
+    if(v.princess+v.queen>0&&(v.hp||0)>=v.princess+v.queen)p.add(k);
+    if(v.drone>0&&(v.hd||0)>=v.drone)d.add(k);
+  }
+  return{p,d};
+}
+const hybCost=(q,d,A,opts)=>A*((opts.hybrid?.p.has(q)?1:0)+(opts.hybrid?.d.has(d)?1:0));
+// species -> tolerance ranges of the princesses/queens you hold (from decoded genes)
+// drones a queen leaves when she dies, from her (active) fertility gene
+const FERT={low:1,normal:2,high:3,maximum:4};
+const fertN=u=>{const m=/fertility(low|normal|high|maximum)/i.exec(String(u||''));return m?FERT[m[1].toLowerCase()]:null};
+// species -> best fertility among the princesses and queens you hold
+function princessFert(bees,ids=new Map()){
+  const f=new Map();
+  for(const b of bees){
+    if(!b.activeId||!/princess|queen/i.test(b.role||''))continue;
+    const s=ids.get(b.activeId),n=fertN(b.fert);if(!s||n==null)continue;
+    f.set(s,Math.max(f.get(s)??0,n));
+  }
+  return f;
+}
+function princessTol(bees,ids=new Map()){
+  const t=new Map();
+  for(const b of bees){
+    if(!b.activeId||!/princess|queen/i.test(b.role||''))continue;
+    const s=ids.get(b.activeId);if(!s)continue;
+    if(!t.has(s))t.set(s,[]);t.get(s).push({t:tolRange(b.tTol),h:tolRange(b.hTol)});
+  }
+  return t;
+}
+// species -> native climate, from beedump's species list (keyed like the planner, by UID)
+function speciesClimate(species,ids=new Map()){
+  const c=new Map();
+  for(const x of species||[])if(x&&x.temperature){const k=(x.uid&&ids.get(String(x.uid)))||String(x.name);if(!c.has(k)||ids.get(String(x.uid)))c.set(k,{t:x.temperature,h:x.humidity})}
+  return c;
+}
+const PENALTY=50,HIVE=30;
+const att=(m,{mult=1,avoid=false,mode,met}={})=>{
+  if(m.multiply)return m.multiply.cycles;
+  const base=eff(m,mult)>0?100/eff(m,mult):Infinity;
+  mode=mode??(avoid?'penalty':'ignore');
+  if(mode==='ignore')return base;
+  const u=unmet(m,met).length;
+  if(mode==='exclude')return u?Infinity:base;
+  return base+PENALTY*u;
+};
+
+/* Breeding A x B needs a princess of one parent and drones of the other, so the solver
+   works on two items per species, its princess (P) and its drones (D):
+     mutation A x B -> R:  (P of A + D of B) or (D of A + P of B)  gives P of R
+     a princess also gives you drones of her species (her queen makes them), free
+     a hive species (no mutation makes it): P from breaking a hive, opts.hiveCost attempts
+   Generalised Dijkstra over these recipes. An item's cost is the summed cost of the *set*
+   of distinct recipes in its route, so a shared ancestor is paid for once. This is exact
+   for tree-shaped routes; the general problem (min-cost hyperpath / Steiner) is NP-hard.
+   opts.princess: species you hold a princess of. Leave it out to treat every owned species
+   as a princess + drones pair (the old behaviour). */
+const PK=s=>s+'\u0001P',DK=s=>s+'\u0001D';
+function solve(M,own,opts={}){
+  const prin=opts.princess??own,H=opts.hiveCost??HIVE,hives=hiveSpecies(M);
+  const rec=[],species=new Set(own);
+  for(const m of M){
+    species.add(m.a);species.add(m.b);species.add(m.r);
+    const A=att(m,opts);if(A===Infinity)continue;
+    rec.push({in:[PK(m.a),DK(m.b)],out:PK(m.r),cost:A+fitCost(m.a,m,opts)+hybCost(m.a,m.b,A,opts),m,queen:m.a});
+    if(m.a!==m.b)rec.push({in:[DK(m.a),PK(m.b)],out:PK(m.r),cost:A+fitCost(m.b,m,opts)+hybCost(m.b,m.a,A,opts),m,queen:m.b});
+  }
+  for(const s of species){
+    rec.push({in:[PK(s)],out:DK(s),cost:0});
+    if(hives.has(s)&&H<Infinity)rec.push({in:[],out:PK(s),cost:H,hive:s});
+  }
+  const byIn=new Map();for(const r of rec)for(const k of new Set(r.in)){if(!byIn.has(k))byIn.set(k,[]);byIn.get(k).push(r)}
+  const cost=new Map(),via=new Map(),set=new Map(),done=new Set();
+  const offer=(r)=>{
+    if(done.has(r.out)||!r.in.every(k=>done.has(k)))return;
+    const S=new Set();for(const k of r.in)for(const x of set.get(k))S.add(x);S.add(r);
+    let c=0;for(const x of S)c+=x.cost;
+    if(c<(cost.get(r.out)??Infinity)){cost.set(r.out,c);via.set(r.out,r);set.set(r.out,S)}
+  };
+  for(const s of own){cost.set(DK(s),0);set.set(DK(s),new Set())}
+  for(const s of prin){cost.set(PK(s),0);set.set(PK(s),new Set())}
+  for(const r of rec)if(!r.in.length)offer(r);
+  for(;;){
+    let best=null,bc=Infinity;for(const[k,c]of cost)if(!done.has(k)&&c<bc){bc=c;best=k}
+    if(best===null)break;done.add(best);
+    for(const r of byIn.get(best)||[])offer(r);
+  }
+  // species-level view: cost of holding drones of s (a princess implies them)
+  const spCost=new Map();for(const[k,c]of cost)if(k.endsWith('\u0001D'))spCost.set(k.slice(0,-2),c);
+  return{via,cost:spCost,itemCost:cost};
+}
+// a planned breeding step: the mutation plus which parent is the princess
+const stepOf=r=>({a:r.m.a,b:r.m.b,r:r.m.r,c:r.m.c,cond:r.m.cond,src:r.m,queen:r.queen});
+// ordered recipes (inputs before outputs) that produce item k from what's held
+function route(k,held,via,out,seen,miss){
+  if(held.has(k)||seen.has(k))return;seen.add(k);
+  const r=via.get(k);if(!r){miss.push(k.slice(0,-2));return}
+  for(const i of r.in)route(i,held,via,out,seen,miss);
+  out.push(r);
+}
+/* Princesses get used up. The solver treats "I hold a princess of X" as lasting forever, but
+   a successful mutation turns that princess into the new species: each time X is the princess
+   side you need another X princess. This pass walks the ordered steps with a count per species
+   (opts.princessCount: what you hold; each step uses one of its princess side and gives one of
+   its result; each hive gives one). When a step finds none left it
+     1. swaps sides, if the other parent has a princess to spare (not needed by a later step), or
+     2. gets another one first, the cheaper of breaking a hive (hive species) or breeding it again,
+        with those extra steps checked the same way, or
+     3. flags the step as short when neither is possible. */
+function budget(M,own,steps,hives,opts){
+  const H=opts.hiveCost??HIVE,hv=hiveSpecies(M),pc=new Map();
+  const add=(s,n=1)=>pc.set(s,(pc.get(s)||0)+n),has=s=>(pc.get(s)||0)>0;
+  if(opts.princessCount)for(const[s,n]of opts.princessCount)add(s,n);
+  else for(const s of opts.princess??own)add(s);
+  // princesses you hold are used before bred ones; a step on a bred one is marked `fresh`
+  // (her genes are her species' defaults, not those of the stack you own)
+  const mine=new Map(pc);
+  const out=[],outHives=[],queue=steps.map(m=>({...m}));
+  for(const h of hives){outHives.push(h);add(h)}
+  const later=(i,s)=>{let n=0;for(let j=i;j<queue.length;j++)if(queue[j].queen===s)n++;return n};
+  const bred=new Set(own);
+  let guard=0;
+  for(let i=0;i<queue.length;i++){
+    let m=queue[i];
+    if(!has(m.queen)){
+      const o=m.queen===m.a?m.b:m.a;
+      if(o!==m.queen&&(pc.get(o)||0)>later(i+1,o))m=queue[i]={...m,queen:o,swapped:m.queen};
+      else if(guard++<200){
+        const fix=refill(m.queen);
+        if(fix){
+          if(fix.hive){outHives.push(fix.hive);add(fix.hive)}
+          queue.splice(i,0,...fix.steps.map(x=>({...x,extra:x.r===m.queen?m.queen:undefined})));
+          i--;continue;
+        }
+        m=queue[i]={...m,short:true};
+      }else m=queue[i]={...m,short:true};
+    }
+    if(!m.short){
+      pc.set(m.queen,pc.get(m.queen)-1);
+      if((mine.get(m.queen)||0)>0)mine.set(m.queen,mine.get(m.queen)-1);else m=queue[i]={...m,fresh:true};
+    }
+    add(m.r);bred.add(m.r);out.push(m);
+  }
+  // another princess of q: break a hive, or the cheapest route to breed q from what's held now
+  function refill(q){
+    const prin=new Set([...pc].filter(([,n])=>n>0).map(([s])=>s));
+    const{via,itemCost}=solve(M,bred,{...opts,princess:prin});
+    const c=itemCost.get(PK(q))??Infinity,hc=hv.has(q)&&H<Infinity?H:Infinity;
+    if(hc===Infinity&&c===Infinity)return null;
+    if(hc<=c)return{hive:q,steps:[]};
+    const rs=[],miss=[];route(PK(q),new Set([...[...bred].map(DK),...[...prin].map(PK)]),via,rs,new Set(),miss);
+    if(miss.length)return null;
+    const st=[];for(const r of rs){if(r.m)st.push(stepOf(r));else if(r.hive)return{hive:r.hive,steps:[]}}
+    return st.length?{steps:st}:null;
+  }
+  return{steps:out,hives:outHives};
+}
+/* Drones are used up too: every attempt mates the princess with one drone, so a step of
+   ~n attempts needs ~n drones of its drone side. Counts start from opts.droneCount (no
+   count given: drones are not tracked); a bred species brings DRONE_BRED drones and a hive
+   DRONE_HIVE. When a step would run short, a "multiply" step is put in at the latest point
+   where you still hold a princess of that species and at least one of its drones: the pure
+   pair is bred again and again, each round giving back the princess and F drones (her
+   fertility gene; DRONE_BRED for one you bred) for the one drone it uses, so F-1 net. It
+   makes enough for every later step of that species at once. With no such point it breaks
+   a hive (when the species has one) for the princess, or the step is marked `droneShort`.
+   Failed attempts also leave some drones of the parents; they are not counted, so this
+   errs on the side of too many drones, and running up to DRONE_SLACK short is let pass. */
+const DRONE_BRED=2,DRONE_HIVE=1,DRONE_SLACK=2; // a couple of drones short is within the guesswork
+function drones(M,{steps,hives},opts){
+  if(!opts.droneCount)return{steps,hives};
+  const H=opts.hiveCost??HIVE,hv=hiveSpecies(M),fert=s=>opts.fert?.get(s)??DRONE_BRED;
+  const p0=new Map(),dc=new Map(opts.droneCount);
+  const padd=(m,s,n)=>m.set(s,(m.get(s)||0)+n);
+  if(opts.princessCount)for(const[s,n]of opts.princessCount)padd(p0,s,n);else for(const s of opts.princess??[])padd(p0,s,1);
+  const outH=[...hives];for(const h of hives){padd(p0,h,1);padd(dc,h,DRONE_HIVE)}
+  const out=steps.map(m=>({...m})),side=m=>m.queen===m.a?m.b:m.a,use=m=>100/eff(m.src||m,opts.mult??1);
+  const hist=[]; // drone counts before each step of `out`
+  const prinBefore=(j,s)=>{let n=p0.get(s)||0;for(let k=0;k<j;k++){const m=out[k];if(m.multiply)continue;if(m.queen===s&&!m.short)n--;if(m.r===s)n++}return n};
+  const future=(i,s)=>{let n=0;for(let k=i;k<out.length;k++)if(!out[k].multiply&&side(out[k])===s)n+=use(out[k]);return n};
+  for(let i=0;i<out.length;i++){
+    const m=out[i];hist[i]=new Map(dc);
+    if(m.multiply){padd(dc,m.r,m.multiply.gain);continue}
+    const d=side(m),u=use(m);
+    if((dc.get(d)??0)<u-DRONE_SLACK&&u<Infinity){
+      const short=future(i,d)-(dc.get(d)??0),F=fert(d);
+      let j=-1;
+      if(F>1)for(let k=i;k>=0;k--)if(prinBefore(k,d)>0&&(hist[k].get(d)??0)>=1){j=k;break}
+      if(j<0&&F>1&&hv.has(d)&&H<Infinity&&!outH.includes(d)){
+        // break a hive at the start for a princess (and a drone) to multiply from
+        outH.push(d);padd(p0,d,1);padd(dc,d,DRONE_HIVE);for(const h of hist)padd(h,d,DRONE_HIVE);
+        i--;continue;
+      }
+      if(j>=0){
+        const cycles=Math.ceil(short/(F-1)),gain=cycles*(F-1);
+        out.splice(j,0,{a:d,b:d,r:d,c:100,cond:[],queen:d,multiply:{cycles,gain,fert:F,need:Math.ceil(future(i,d)),have:Math.floor(dc.get(d)??0)}});
+        hist.splice(j,0,new Map(hist[j]));for(let k=j+1;k<=i+1;k++)padd(hist[k],d,gain);
+        padd(dc,d,gain);i++;
+      }else out[i]={...m,droneShort:{have:Math.floor(dc.get(d)??0),need:Math.ceil(u),later:Math.ceil(future(i+1,d)),fert:F}};
+    }
+    dc.set(d,Math.max(0,(dc.get(d)??0)-u));padd(dc,m.r,DRONE_BRED);
+  }
+  return{steps:out,hives:outH};
+}
+/* Several targets: breed `first` (if given), then greedily the cheapest remaining target,
+   treating everything already bred (and every hive princess already fetched) as free. */
+function planFrom(M,own,targets,opts,first){
+  const have=new Set(own),prin=new Set(opts.princess??own),steps=[],hives=[],miss=[];
+  const held=()=>new Set([...[...have].map(DK),...[...prin].map(PK)]);
+  let left=[...new Set(targets)].filter(t=>!have.has(t));
+  while(left.length){
+    const o={...opts,princess:prin};
+    const{via,cost}=solve(M,have,o);
+    let bt=null,bc=Infinity;
+    if(first!=null&&left.includes(first)&&cost.has(first)){bt=first;first=null}
+    else for(const t of left){const c=cost.get(t)??Infinity;if(c<bc){bc=c;bt=t}}
+    if(bt===null){miss.push(...left);break}
+    const rs=[];route(DK(bt),held(),via,rs,new Set(),miss);
+    for(const r of rs){
+      if(r.m){steps.push(stepOf(r));have.add(r.m.r);prin.add(r.m.r)}
+      else if(r.hive){hives.push(r.hive);prin.add(r.hive);have.add(r.hive)}
+    }
+    left=left.filter(t=>!have.has(t));
+  }
+  const b=drones(M,budget(M,own,steps,hives,opts),opts);
+  const H=opts.hiveCost??HIVE;
+  let cost=b.hives.length*H;b.steps.forEach(m=>cost+=att(m,opts));
+  return{steps:b.steps,hives:b.hives,miss,cost};
+}
+/* Greedy "cheapest first" can pay twice for a shared ancestor (it breeds a cheap target via
+   its own branch, then the expensive one needs the shared branch anyway). With up to 6
+   targets also try each target as the starting point and keep the cheapest total. */
+function plan(M,own,targets,opts={}){
+  let best=planFrom(M,own,targets,opts,null);
+  const ts=[...new Set(targets)].filter(t=>!own.has(t));
+  if(ts.length>1&&ts.length<=6)for(const t of ts){
+    const p=planFrom(M,own,targets,opts,t);
+    if(p.miss.length<best.miss.length||(p.miss.length===best.miss.length&&p.cost<best.cost-1e-9))best=p;
+  }
+  return best;
+}
+// summed attempts of a step list: the quantity plan() minimises
+// (a mutation run twice, e.g. to get a second princess, counts twice)
+const total=(steps,opts={})=>steps.reduce((t,m)=>t+att(m.src||m,opts),0);
+return{KINDS,PENALTY,HIVE,normConds,condKind,condLabel,isReq,unmet,condIndex,normMutations,variants,unsplitNames,resolveStock,normStock,orientBees,hybridSets,princessCounts,droneCounts,princessFert,fertN,DRONE_BRED,speciesKeys,parseNBT,beeSpecies,decodeBees,TEMPS,HUMS,climateNeed,biomeText,biomeRange,speciesInfo,speciesTol,livesIn,stepBiomes,whoMakes,combText,tolRange,tolName,princessFit,princessTol,speciesClimate,CLIMATE,owned,princesses,hiveSpecies,eff,att,solve,plan,total};
+})();
+</script>
+
+<script>
+{
+const{KINDS,PENALTY,HIVE,condKind,condLabel,unmet,condIndex,normMutations,variants,unsplitNames,resolveStock,normStock,orientBees,hybridSets,princessCounts,droneCounts,princessFert,speciesKeys,decodeBees,TEMPS,HUMS,biomeText,biomeRange,speciesInfo,speciesTol,livesIn,stepBiomes,whoMakes,combText,tolName,princessFit,princessTol,speciesClimate,owned,princesses,hiveSpecies,eff,att,plan}=BeeCore;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SAMPLE_M=[["Forest","Meadows","Common",15],["Common","Forest","Cultivated",12],["Common","Meadows","Cultivated",12],["Common","Cultivated","Noble",10],["Noble","Cultivated","Majestic",8],["Noble","Majestic","Imperial",8],["Common","Cultivated","Diligent",10],["Diligent","Cultivated","Unweary",8],["Diligent","Unweary","Industrious",8],["Steadfast","Valiant","Heroic",6,["Is restricted to Forest-like biomes."]]];
+const SAMPLE_S={Forest:{princess:2,drone:8,queen:0,hybrid:0},Meadows:{princess:1,drone:5,queen:0,hybrid:0}};
+let M=[],stock={},bees=[],sample=true,unsplit=[],V=new Map(),spl=[],CL=new Map(),TOL=new Map(),FERTS=new Map(),INFO=new Map(),DTOL=new Map();
+// stock, species climates and princess tolerances depend on the species ids in the mutation list:
+// rebuild them whenever either file changes
+const restock=()=>{const ids=speciesKeys(M);bees=orientBees(bees,ids);if(bees.length)stock=normStock(bees,ids);CL=speciesClimate(spl,ids);TOL=princessTol(bees,ids);FERTS=princessFert(bees,ids);INFO=speciesInfo(ids);DTOL=speciesTol(INFO)};
+const st={targets:[],add:[],drop:[],mult:1,sure:true,mode:null,met:[],hive:HIVE,variant:{}};
+try{Object.assign(st,JSON.parse(localStorage.getItem('beeplan.st')||'{}'))}catch(e){}
+if(!['ignore','penalty','exclude'].includes(st.mode))st.mode=st.avoid?'penalty':'ignore'; // pre-conditions-card setting
+delete st.avoid;
+if(!Array.isArray(st.met))st.met=[];
+if(!st.variant||typeof st.variant!=='object')st.variant={};
+delete st.both;if(!(st.hive>=0))st.hive=HIVE;
+let cFilter='',lastSteps=[];const openG=new Set(['plan']);
+// with frenzy frames every chance is capped at 100%: a huge multiplier does that (and keeps 0% at 0)
+const effMult=()=>st.sure?1e9:st.mult;
+const save=()=>{try{localStorage.setItem('beeplan.st',JSON.stringify(st))}catch(e){}};
+const saveData=()=>{try{localStorage.setItem('beeplan.data',JSON.stringify(bees.length?{M,bees,unsplit,spl}:{M,stock,unsplit,spl}))}catch(e){msg('Data is too big to remember in this browser; reload the files next time.')}};
+function msg(t,bad){const m=$('msg');m.textContent=t;m.className='msg'+(bad?' bad':'')}
+const metSet=()=>new Set(st.met);
+// stock with shared names mapped to the variant the user picked (see resolveStock)
+const myStock=()=>resolveStock(stock,V,st.variant);
+const opts=()=>({mult:effMult(),mode:st.mode,met:metSet(),hiveCost:st.hive,princess:princesses(myStock().stock,st),princessCount:princessCounts(myStock().stock,st),droneCount:droneCounts(myStock().stock,st),fert:FERTS,hybrid:hybridSets(myStock().stock),climate:CL,tol:TOL,defTol:DTOL});
+
+async function ingest(j,name){
+  if(sample){M=[];stock={};bees=[];spl=[];sample=false}
+  if(j&&Array.isArray(j.mutations)){M=normMutations(j.mutations);V=variants(M);unsplit=unsplitNames(M,j.species);spl=(j.species||[]).map(x=>({uid:x.uid,name:x.name,temperature:x.temperature,humidity:x.humidity}));restock();msg('Loaded '+M.length+' mutations from '+name+'.'+(V.size?' '+V.size+' names are shared by several species and are shown with their mod.':''))}
+  else if(j&&Array.isArray(j.bees)){bees=await decodeBees(j.bees);restock();const k=bees.filter(b=>b.activeId).length;msg('Loaded '+Object.keys(stock).length+' species from '+name+'.'+(k?` Read the exact species of ${k} of ${bees.length} stacks from their genes.`:''))}
+  else if(Array.isArray(j)&&j.length&&(j[0].allele1||j[0].result)){M=normMutations(j);V=variants(M);unsplit=[];restock();msg('Loaded '+M.length+' mutations.')}
+  else{msg(name+" doesn't look like a beedump file.",true);return}
+  saveData();render();
+}
+async function loadFiles(files){for(const f of files){try{await ingest(JSON.parse(await f.text()),f.name)}catch(e){msg('Could not read '+f.name+': '+e.message,true)}}}
+function loadSample(){M=SAMPLE_M.map(([a,b,r,c,cond])=>({a,b,r,c,cond:cond||[]}));V=new Map();unsplit=[];bees=[];spl=[];CL=new Map();TOL=new Map();FERTS=new Map();INFO=new Map();DTOL=new Map();stock=JSON.parse(JSON.stringify(SAMPLE_S));sample=true;if(!st.targets.length)st.targets=['Imperial','Industrious']}
+
+const fmtPct=v=>(v>=10?v.toFixed(0):v.toFixed(1))+'%';
+const fmtN=v=>v>=100?Math.round(v).toLocaleString():v.toFixed(1);
+const hex=(x,y,r)=>[0,1,2,3,4,5].map(i=>{const a=Math.PI/3*i;return(x+r*Math.cos(a)).toFixed(1)+','+(y+r*Math.sin(a)).toFixed(1)}).join(' ');
+
+// text width for layout; falls back to a per-character estimate where canvas isn't available
+const textW=(()=>{let c=null;try{c=document.createElement('canvas').getContext('2d')}catch(e){}
+  return(s,bold)=>{if(!c)return s.length*8.5;c.font=`${bold?700:500} 15px "Alegreya Sans",system-ui,sans-serif`;return c.measureText(s).width}})();
+const shortName=s=>s.length>22?s.slice(0,21)+'…':s;
+
+/* Layered route graph: one column per generation, owned bees first.
+   Columns are as wide as their longest label plus a fixed gap for the edges, rows inside a
+   column are ordered by the average row of their parents/children (barycentre sweeps) to
+   cut crossings, and every edge runs from the end of the parent's label to the child's hex. */
+/* Selecting a bee in the graph keeps it, its direct parents and children and every edge
+   touching it at full strength and fades the rest; steps that make or use it are highlighted.
+   Selection is by species, so it survives re-renders and covers a re-bred "♀" node too. */
+let selS=null;
+function applySel(){
+  const g=$('graph'),svg=g.querySelector('svg');
+  g.querySelectorAll('.on,.pick').forEach(e=>e.classList.remove('on','pick'));
+  document.querySelectorAll('#steps > li.hl').forEach(e=>e.classList.remove('hl'));
+  const ns=svg?[...svg.querySelectorAll('.nd')].filter(n=>n.dataset.s===selS):[];
+  if(!ns.length){selS=null;g.classList.remove('sel');return}
+  g.classList.add('sel');
+  const ids=new Set(ns.map(n=>n.dataset.n));
+  for(const e of svg.querySelectorAll('.ed'))if(ids.has(e.dataset.f)||ids.has(e.dataset.t)){
+    e.classList.add('on');for(const k of[e.dataset.f,e.dataset.t])svg.querySelector(`.nd[data-n="${k}"]`).classList.add('on')}
+  ns.forEach(n=>n.classList.add('on','pick'));
+  for(const li of document.querySelectorAll('#steps > li'))if([li.dataset.r,li.dataset.a,li.dataset.b].includes(selS))li.classList.add('hl');
+}
+const pickNode=n=>{selS=n&&n.dataset.s!==selS?n.dataset.s:null;applySel()};
+function drawGraph(steps,own,miss,hiveSet=new Set()){
+  const g=$('graph');
+  if(!steps.length){g.innerHTML='<div class="empty">'+(!st.targets.length?'Add a target species to see its route.':miss.length?'No route to your targets from the bees you own yet.':'Nothing to breed: you already own every target.')+'</div>';return}
+  /* Nodes are ids, not species: a species you hold drones of can be used as a parent and
+     then bred again later for its princess, so it gets a second node ("Diligent ♀").
+     Each step links the node versions that exist when it runs, so parents are always
+     strictly left of their children. */
+  const depth=new Map(),par=new Map(),kids=new Map(),order=[],sp=new Map(),cur=new Map(),edgesOf=[];
+  const node=s=>{if(!cur.has(s)){cur.set(s,s);sp.set(s,s);depth.set(s,0);order.push(s)}return cur.get(s)};
+  for(const m of steps){
+    const ps=[...new Set([node(m.a),node(m.b)])];
+    const id=cur.has(m.r)?m.r+'\u0001'+order.length:m.r;
+    cur.set(m.r,id);sp.set(id,m.r);order.push(id);
+    depth.set(id,Math.max(...ps.map(p=>depth.get(p)))+1);
+    par.set(id,ps);for(const p of ps){if(!kids.has(p))kids.set(p,[]);kids.get(p).push(id)}
+    edgesOf.push([ps,id]);
+  }
+  // an owned bee goes in the column just before its first use, so it never needs a long edge
+  for(const s of order)if(!par.has(s)&&kids.has(s))depth.set(s,Math.min(...kids.get(s).map(k=>depth.get(k)))-1);
+  const cols=[];for(const s of order){const d=depth.get(s);(cols[d]=cols[d]||[]).push(s)}
+  for(let d=0;d<cols.length;d++)cols[d]=cols[d]||[];
+  const row=new Map(),reindex=()=>cols.forEach(c=>c.forEach((s,j)=>row.set(s,j)));reindex();
+  const avg=(s,nb)=>{const n=nb.get(s)||[];return n.length?n.reduce((t,x)=>t+row.get(x),0)/n.length:row.get(s)};
+  const sortCol=(c,nb)=>{const k=new Map(c.map(s=>[s,avg(s,nb)]));c.sort((a,b)=>k.get(a)-k.get(b)||row.get(a)-row.get(b))};
+  for(let it=0;it<4;it++){
+    for(let d=1;d<cols.length;d++){sortCol(cols[d],par);reindex()}
+    for(let d=cols.length-2;d>=0;d--){sortCol(cols[d],kids);reindex()}
+  }
+  const nid=new Map(order.map((id,i)=>[id,i]));
+  const tg=new Set(st.targets);
+  // bred for its princess: an owned bee bred again, or a second breed of the same species
+  const rebred=id=>par.has(id)&&(own.has(sp.get(id))||id.includes('\u0001'));
+  const lab=new Map(),lw=new Map();for(const id of order){const s=sp.get(id),t=shortName(s)+(rebred(id)?' ♀':'')+(hiveSet.has(s)?' (hive)':'');lab.set(id,t);lw.set(id,textW(t,tg.has(s)))}
+  const HEX=22,GAP=84,RH=48,TOP=58;
+  const colX=[28];cols.forEach((c,i)=>{colX[i+1]=colX[i]+HEX+Math.max(0,...c.map(s=>lw.get(s)))+GAP});
+  // owned bees packed from the top; every later node sits level with its parents' average
+  // height, pushed down just enough to keep one row of space between nodes
+  const pos=new Map();
+  cols.forEach((c,i)=>{let prev=-Infinity;c.forEach((s,j)=>{
+    const ps=par.get(s),want=ps?ps.reduce((t,p)=>t+pos.get(p).y,0)/ps.length:i?prev+RH:TOP+j*RH;
+    const y=Math.max(want,prev+RH,TOP);pos.set(s,{x:colX[i],y});prev=y})});
+  const W=colX[cols.length]-GAP+24,H=Math.max(...[...pos.values()].map(p=>p.y))+RH/2+8;
+  let edges='',nodes='';
+  for(const[ps,id]of edgesOf){const t=pos.get(id);for(const p of ps){
+    const f=pos.get(p),x1=f.x+HEX+lw.get(p)+6,x2=t.x-16,mx=(x1+x2)/2;
+    edges+=`<path class="ed" data-f="${nid.get(p)}" data-t="${nid.get(id)}" d="M${x1.toFixed(1)} ${f.y}C${mx.toFixed(1)} ${f.y} ${mx.toFixed(1)} ${t.y} ${x2} ${t.y}" fill="none" stroke="var(--honey)" stroke-opacity=".6" stroke-width="2"${depth.get(id)-depth.get(p)>1?' stroke-dasharray="6 5"':''}><title>${esc(sp.get(p))} → ${esc(sp.get(id))}</title></path>`}}
+  for(const[id,p]of pos){
+    const s=sp.get(id),isOwn=own.has(s)&&!par.has(id),isT=tg.has(s);
+    nodes+=`<g class="nd" data-n="${nid.get(id)}" data-s="${esc(s)}" tabindex="0" role="button" aria-label="${esc(s)}: highlight its parents and children"><title>${esc(s)}${rebred(id)?' (bred again for its princess)':''}</title><polygon points="${hex(p.x,p.y,isT?14:11)}" fill="${isOwn?'var(--leaf)':hiveSet.has(s)?'var(--mute)':'var(--honey)'}" stroke="var(--ink)" stroke-width="${isT?2.5:0}"/><text x="${p.x+HEX}" y="${p.y+5}" font-size="15" fill="var(--ink)" stroke="var(--panel)" stroke-width="5" stroke-linejoin="round" paint-order="stroke" font-weight="${isT?700:500}">${esc(lab.get(id))}</text></g>`;
+  }
+  const heads=cols.map((c,i)=>`<text x="${colX[i]-11}" y="38" font-size="13" fill="var(--mute)">${i?'Generation '+i:'Start'}</text>`).join('')
+    +`<g transform="translate(17,4)"><polygon points="${hex(6,6,6)}" fill="var(--leaf)"/><text x="16" y="11" font-size="13" fill="var(--mute)">you own</text><polygon points="${hex(78,6,6)}" fill="var(--honey)"/><text x="88" y="11" font-size="13" fill="var(--mute)">to breed</text><polygon points="${hex(156,6,6)}" fill="var(--mute)"/><text x="166" y="11" font-size="13" fill="var(--mute)">from a hive</text><text x="252" y="11" font-size="13" fill="var(--honeyd)" font-weight="700">♀</text><text x="264" y="11" font-size="13" fill="var(--mute)">princess side (in steps)</text><text x="420" y="11" font-size="13" fill="var(--mute)">· click a bee to trace its links</text></g>`;
+  g.innerHTML=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="group" aria-label="Breeding route graph">${heads}${edges}${nodes}</svg>`;
+}
+
+function render(){
+  const ms=myStock(),S=ms.stock,own=owned(S,st),o=opts();
+  const all=new Set();M.forEach(m=>{all.add(m.a);all.add(m.b);all.add(m.r)});
+  $('sSp').textContent=all.size.toLocaleString();$('sMu').textContent=M.length.toLocaleString();$('sOw').textContent=own.size.toLocaleString();
+  $('sampleNote').hidden=!sample;
+  const names=[...new Set([...all,...Object.keys(S)])].sort();
+  $('spList').innerHTML=names.map(n=>`<option value="${esc(n)}">`).join('');
+  $('tChips').innerHTML=st.targets.map((t,i)=>`<span class="chip">${esc(t)}<button data-t="${i}" aria-label="Remove ${esc(t)}">×</button></span>`).join('')||'<span class="note">No targets yet.</span>';
+  const rows=[...own].sort().map(s=>{const v=S[s],c=v?`<small>${v.princess+v.queen}P ${v.drone}D${v.hybrid?' · '+v.hybrid+' hybrid':''}</small>`:'<small>added</small>';return`<span class="chip${v?'':' add'}">${esc(s)} ${c}<button data-o="${esc(s)}" aria-label="Remove ${esc(s)}">×</button></span>`});
+  $('oChips').innerHTML=rows.join('')||'<span class="note">No bees loaded.</span>';
+  $('dChips').innerHTML=st.drop.length?'<span class="note">Ignored:</span>'+st.drop.map(s=>`<span class="chip">${esc(s)}<button data-r="${esc(s)}" aria-label="Restore ${esc(s)}">↺</button></span>`).join(''):'';
+  const un=Object.keys(S).filter(s=>M.length&&!all.has(s));
+  renderVariants(ms.open);
+  $('unmatched').textContent=un.length?`${un.length} stock name${un.length>1?'s':''} not found in the mutation list (wild-only bees or name mismatch): ${un.slice(0,6).join(', ')}${un.length>6?'…':''}`:'';
+  $('cmode').value=st.mode;
+  if(document.activeElement!==$('mult'))$('mult').value=st.mult;
+  $('sure').checked=st.sure;$('mult').disabled=st.sure;
+  if(document.activeElement!==$('hive'))$('hive').value=st.hive;
+
+  const{steps,hives,miss}=plan(M,own,st.targets,o);lastSteps=steps;const met=o.met,prin=o.princess,hiveSet=new Set(hives);
+  let total=0;steps.forEach(m=>total+=m.multiply?m.multiply.cycles:100/eff(m,effMult()));
+  const nMut=steps.filter(m=>!m.multiply).length,nMul=steps.length-nMut;
+  $('total').textContent=steps.length?'≈ '+fmtN(total):'0';
+  $('sumTxt').textContent=steps.length?`expected breeding attempts across ${nMut} mutation${nMut!==1?'s':''}`+(nMul?` and ${nMul} drone-multiplying run${nMul>1?'s':''}`:'')+(hives.length?`, plus ${hives.length} hive princess${hives.length>1?'es':''}`:''):'mutations needed';
+  try{drawGraph(steps.filter(m=>!m.multiply),own,miss,hiveSet)}catch(e){$('graph').innerHTML='<div class="empty">The route graph failed to draw ('+esc(e.message)+'). The steps below are still correct; please report this.</div>';console.error(e)}
+  const planned=new Set(steps.map(m=>m.r));
+  $('missBox').innerHTML=(hives.length?'<div class="hivebox"><b>Get from hives first</b><ul style="margin:6px 0 0;padding-left:20px">'+[...new Set(hives)].map(s=>(n=>`<li>${n>1?n+' × ':''}${esc(s)} princess${n>1?'es':''}: no mutation makes ${esc(s)}, so break ${n>1?n+' hives (one for each step that uses one up)':'a hive'}.</li>`)(hives.filter(h=>h===s).length)).join('')+'</ul></div>':'')+(miss.length?'<div class="miss"><b>Can\'t reach yet</b><ul style="margin:6px 0 0;padding-left:20px">'+miss.map(s=>`<li>${esc(s)}: ${V.has(s)?'that name is shared by '+V.get(s).length+' species; add '+V.get(s).map(esc).join(' or ')+' instead':!M.some(m=>m.r===s||m.a===s||m.b===s)?'not in your mutation data; check the spelling, or add it under Your bees':!M.some(m=>m.r===s)?'only comes from hives, and the hive cost is set too high to use':st.mode==='exclude'&&M.some(m=>m.r===s&&unmet(m,met).length)?'its recipes need conditions you haven\'t marked as met, or parents you can\'t breed yet':'its parents can\'t be bred from what you own, or no parent pair has a princess on either side'}</li>`).join('')+'</ul></div>':'');
+  let stay;const bios=steps.map(m=>{const l=stepBiomes(m.queen,m.src||m,m.fresh?{...o,tol:new Map()}:o,stay);if(l&&l.length)stay=l[0].n;return l});
+  $('steps').innerHTML=steps.map((m,i)=>{
+    const p=s=>`<span class="p${own.has(s)||hiveSet.has(s)?' own':''}">${esc(s)}${s===m.queen?'<span class="sex" title="princess"> ♀</span>':''}</span>`;
+    if(m.multiply){const x=m.multiply;
+      return`<li class="step mult" data-r="${esc(m.r)}" data-a="${esc(m.a)}" data-b="${esc(m.b)}"><div class="n">${i+1}</div><div><div class="eq">Multiply <b>${esc(m.r)}</b> drones: ${p(m.a)} × <span class="p">${esc(m.b)}</span>, ${x.cycles} round${x.cycles>1?'s':''}</div><div class="meta">no mutation · <span class="hint">the next steps use about ${x.need} ${esc(m.r)} drones and you'll have ${x.have}; each round of the pure pair gives back the princess and ${x.fert} drones for the 1 it uses (+${x.fert-1})</span></div>${bioHtml(bios[i])}</div></li>`}
+    const fit=fitHtml(princessFit(m.queen,m.src,m.fresh?{...o,tol:new Map()}:o),m.queen);
+    const why=m.extra?' · <span class="hint">another '+esc(m.extra)+' princess: the one you had is used up by an earlier step</span>'
+      :m.swapped?' · <span class="hint">princess side swapped: no '+esc(m.swapped)+' princess left</span>'
+      :m.short?' · <span class="cond">no '+esc(m.queen)+' princess left and no way to breed another: get one yourself (hive, Swarmer)</span>'
+      :m.droneShort?(x=>' · <span class="cond">needs about '+x.need+' '+esc(m.queen===m.a?m.b:m.a)+' drones'+(x.later?' (and '+x.later+' more later)':'')+'; you\'ll have '+x.have+(x.fert<=1?'. Your princess of it has Low fertility, so a pure pair won\'t multiply them':' and no princess of it to multiply them with: get one, or more drones')+'</span>')(m.droneShort)
+      :own.has(m.r)?' · <span class="hint">you have drones of '+esc(m.r)+'; this gets its princess</span>':'';
+    const bio=biomeText(m.src||m);
+    // hybrids: Forestry pairs one parent's first species gene with the other's second, at
+    // random, so a hybrid parent leaves about half the attempts without the right pair
+    const hyb=[];{
+      const q=S[m.queen],d0=m.queen===m.a?m.b:m.a,d=S[d0],bredBefore=steps.slice(0,i).some(x=>x.r===d0&&!x.multiply);
+      const mix=v=>v.mix&&v.mix.length?' (it also carries '+v.mix.map(esc).join(' or ')+')':'';
+      if(q&&!m.fresh&&q.hp>0){const pure=q.princess+q.queen-q.hp;
+        hyb.push(pure>0?`<span class="hint">${q.hp} of your ${esc(m.queen)} princesses ${q.hp>1?'are hybrids':'is a hybrid'}: use a pure one</span>`
+          :`<span class="cond">your ${esc(m.queen)} princess is a hybrid${mix(q)}, so only about half the attempts can mutate: breed her with a pure ${esc(m.queen)} drone until a pure princess comes out</span>`)}
+      if(d&&!bredBefore&&d.hd>0){const pure=d.drone-d.hd;
+        hyb.push(pure>0?`<span class="hint">use your ${pure} pure ${esc(d0)} drone${pure>1?'s':''}, not the ${d.hd} hybrid${d.hd>1?'s':''}</span>`
+          :`<span class="cond">your ${esc(d0)} drones are all hybrids${mix(d)}, so only about half the attempts can mutate: get pure ones first</span>`)}
+    }
+    const alts=M.filter(x=>x.r===m.r&&x!==m.src).sort((x,y)=>att(x,o)-att(y,o)).slice(0,5);
+    const altHtml=alts.length?`<details><summary class="meta">${alts.length} other recipe${alts.length>1?'s':''}</summary><ul class="alt">${alts.map(x=>{const nd=[x.a,x.b].filter(s=>!own.has(s)&&!planned.has(s));return`<li>${esc(x.a)} × ${esc(x.b)}, ${fmtPct(eff(x,effMult()))}${nd.length?' (needs '+nd.map(esc).join(', ')+')':''}${x.cond.length?(u=>u?` · ${u} unmet condition${u>1?'s':''}`:' · conditions met')(unmet(x,met).length):''}</li>`}).join('')}</ul></details>`:'';
+    return`<li class="step" data-r="${esc(m.r)}" data-a="${esc(m.a)}" data-b="${esc(m.b)}"><div class="n">${i+1}</div><div><div class="eq">${p(m.a)} × ${p(m.b)} → <b>${esc(m.r)}</b></div><div class="meta">${fmtPct(eff(m,effMult()))} per attempt · ${(n=>n<=1?'one attempt':'about '+fmtN(n)+' attempts')(100/eff(m,effMult()))}${why}${m.cond.length?' · '+m.cond.map(c=>{const k=condKind(c);return k==='bonus'?`<span>${esc(c)}</span>`:met.has(c)?`<span class="ok">✓ ${esc(c)}</span>`:`<span class="cond">${esc(c)}</span>`}).join(' '):''}${hyb.map(x=>' · '+x).join('')}${bio?` · <span class="bio" title="Forestry's cut-offs for the biome's temperature and rainfall numbers">biome: ${esc(bio)}</span>`:''}</div>${fit}${bioHtml(bios[i])}${prodHtml(m.r)}${altHtml}</div></li>`;
+  }).join('');
+  render.text=(hives.length?'From hives: '+hives.map(h=>h+' princess').join(', ')+'\n':'')+steps.map((m,i)=>m.multiply?`${i+1}. Multiply ${m.r} drones: ${m.r} (P) x ${m.r}, ${m.multiply.cycles} rounds (need ~${m.multiply.need}, have ${m.multiply.have})`:`${i+1}. ${m.a}${m.queen===m.a?' (P)':''} x ${m.b}${m.queen===m.b&&m.a!==m.b?' (P)':''} -> ${m.r} (${fmtPct(eff(m,effMult()))}, ~${fmtN(100/eff(m,effMult()))} attempt${100/eff(m,effMult())>1?'s':''})${m.cond.length?' ['+m.cond.map(c=>(met.has(c)?'✓ ':'')+c).join('; ')+']':''}${(b=>b?' {biome: '+b+'}':'')(biomeText(m.src||m))}`).map((t,i)=>bios[i]&&bios[i].length?t+' {breed in: '+bios[i].slice(0,BIO_N).map(bioName).join(', ')+'}':t).join('\n')+(miss.length?'\nUnreachable: '+miss.join(', '):'');
+  applySel();
+  renderConds();
+  renderProducts();
+}
+
+/* Shared names in the ME stock: AE2 only gives labels, so ask which species each one is. */
+function renderVariants(open){
+  const box=$('variants'),inStock=[...V.keys()].filter(n=>stock[n]).sort();
+  let h='';
+  if(inStock.length)h+='<div class="varbox"><b>Which species are these?</b> Your ME labels can\'t tell apart species that share a name. Pick the one you hold; check it with the analyser.'+inStock.map(n=>{const v=stock[n];
+    return`<label class="var">${esc(n)} <small>${v.princess+v.queen}P ${v.drone}D</small> <select data-v="${esc(n)}"><option value="">Choose…</option>${V.get(n).map(x=>`<option${st.variant[n]===x?' selected':''}>${esc(x)}</option>`).join('')}</select>${open.includes(n)?' <span class="cond">not counted until you choose</span>':''}</label>`}).join('')+'</div>';
+  if(unsplit.length)h+=`<div class="varbox"><b>Shared names not split:</b> ${unsplit.map(esc).join(', ')} ${unsplit.length>1?'are each':'is'} more than one species, but this mutation file has no species IDs, so their recipes are mixed together. Re-run the latest beedump.</div>`;
+  box.innerHTML=h;
+}
+$('variants').addEventListener('change',e=>{const n=e.target.dataset.v;if(n==null)return;if(e.target.value)st.variant[n]=e.target.value;else delete st.variant[n];save();render()});
+
+/* Products: the search card, and the Makes / Lives in lines under a step. */
+const pct=c=>c+'%';
+const megaNote='only in a Mega Apiary';
+const prodList=b=>[...b.p.map(([n,c])=>`${esc(n)} ${pct(c)}`),...(b.q||[]).map(([n,c])=>`${esc(n)} ${pct(c)}*`)].join(', ');
+const climName=(t,h)=>rangeName(TEMPS,t)+', '+rangeName(HUMS,h);
+const climNums=(t,h)=>biomeRange('t',t)+', '+biomeRange('h',h);
+function prodHtml(s){
+  const b=INFO.get(s),cl=CL.get(s),L=cl&&livesIn(cl,b);let h='';
+  if(b)h+=`<div class="prod"><b>Makes:</b> ${prodList(b)}${b.q?` <small>(* ${b.mega?megaNote:L?`only when the housing is exactly ${esc(climName(L.nt,L.nh))}`:'only in its exact native climate'})</small>`:''}</div>`;
+  if(L)h+=`<div class="prod"><b>Lives in:</b> ${esc(climName(L.t,L.h))} <small class="bio">(${climNums(L.t,L.h)})</small>${b?'':' <small>and wider if its genes have tolerance; products not known yet</small>'}</div>`;
+  return h;
+}
+// "Breed in" line: a few biomes with their book pages; "?" marks pages nobody has checked yet
+const BIO_N=4;
+const bioName=b=>`${b.n} (${b.pg}${b.q?'?':''})`;
+function bioHtml(list){
+  if(!list)return'';
+  if(!list.length)return'<div class="prod"><b>Breed in:</b> <span class="cond">no biome in the book suits this princess and this step</span></div>';
+  const show=list.slice(0,BIO_N),n=list.length-show.length;
+  return`<div class="prod"><b>Breed in:</b> ${show.map(b=>esc(bioName(b))).join(', ')} <small>(book page${show.some(b=>b.q)?'; ? = not checked in game':''}${n?`; ${n} more fit`:''})</small></div>`;
+}
+let pAll=false;
+function renderProducts(){
+  const box=$('pOut'),q=$('pIn').value.trim();
+  if(!q){box.innerHTML=`<p class="note">GregTech bees only for now (data from GT ${esc(globalThis.GT_BEES.gt)}). Chances are per production cycle, before speed, housing and upgrades.</p>`;return}
+  if(!INFO.size){box.innerHTML='<p class="note">Load your bee_mutations.json first: this needs the species IDs in it.</p>';return}
+  const res=whoMakes(INFO,q);
+  if(!res.length){box.innerHTML=`<p class="note">No GregTech bee makes “${esc(q)}”. Forestry, Extra Bees and Magic Bees aren't covered yet.</p>`;return}
+  const own=owned(myStock().stock,st),o=opts(),show=pAll?res:res.slice(0,8);
+  box.innerHTML=show.map(({name,b,via,hits})=>{
+    let right;
+    if(own.has(name))right='<span class="tag">You own it</span>';
+    else{const p=plan(M,own,[name],o),n=p.steps.filter(m=>!m.multiply).length;
+      right=`<small>${p.miss.length?'no route yet':n+' step'+(n>1?'s':'')+' away'}</small>`+(st.targets.includes(name)?'<span class="tag">Target</span>':`<button data-pt="${esc(name)}" aria-label="Add ${esc(name)} as a target">Add as target</button>`)}
+    const mark=b.q?(L=>`<div><small>* ${b.mega?megaNote:L?'only in '+esc(climName(L.nt,L.nh)):'only in its exact native climate'}</small></div>`)(CL.get(name)&&livesIn(CL.get(name),b)):'';
+    return`<div class="pr"><b>${esc(name)}</b>${via?` <small>through its ${hits.map(esc).join(', ')}</small>`:''}<div class="mk">${prodList(b)} <small>· ${esc(b.s.toLowerCase())} speed</small></div>${mark}<div class="rt">${right}</div></div>`}).join('')
+   +(res.length>show.length?`<button id="pMore">Show ${res.length-show.length} more</button>`:'')
+   +(c=>c?`<div class="cmb">${c}</div>`:'')([...new Set(res.flatMap(r=>r.hits))].slice(0,4).map(n=>{const t=combText(n);return t.length?`<div><b>${esc(n)}</b>${t.map(x=>`<br>${esc(x)}`).join('')}</div>`:''}).join(''));
+}
+let pT;$('pIn').addEventListener('input',()=>{clearTimeout(pT);pT=setTimeout(()=>{pAll=false;renderProducts()},150)});
+
+/* Climate line under a step: can the princess side work in the climate the mutation needs? */
+const rangeName=(list,[lo,hi])=>lo===hi?list[lo]:list[lo]+'–'+list[hi];
+function fitHtml(f,s){
+  if(!f)return'';
+  const needs=[f.need.t&&rangeName(TEMPS,f.need.t),f.need.h&&rangeName(HUMS,f.need.h)].filter(Boolean).join(', ');
+  const genes=f.known?`your princess: ${tolName(f.g.t)} temp, ${tolName(f.g.h)} humidity`:f.def?`species default genes: ${tolName(f.g.t)} temp, ${tolName(f.g.h)} humidity`:'default genes unknown, assumed no tolerance';
+  const nat=`native ${f.native.t}/${f.native.h}`;
+  if(f.ok)return`<div class="fit ok">♀ ${esc(s)} can work in ${esc(needs)} <small>(${esc(nat)}; ${esc(genes)})</small></div>`;
+  const gap=[f.t.down&&`Down ${f.t.down}`,f.t.up&&`Up ${f.t.up}`].filter(Boolean).map(x=>x+' temperature');
+  const gh=[f.h.down&&`Down ${f.h.down}`,f.h.up&&`Up ${f.h.up}`].filter(Boolean).map(x=>x+' humidity');
+  return`<div class="fit ${f.known||f.def?'bad':'guess'}">♀ ${esc(s)} can't work in ${esc(needs)} <small>(${esc(nat)}; ${esc(genes)})</small>: needs ${esc([...gap,...gh].join(' and '))} or more. Imprint it, or breed it in first.</div>`;
+}
+
+/* Conditions card: the plan's own conditions first, then every condition by kind. */
+function groupConds(g){
+  if(g==='plan')return[...new Set(lastSteps.flatMap(m=>m.cond.filter(c=>condKind(c)!=='bonus')))];
+  return[...condIndex(M).values()].filter(e=>e.kind===g).map(e=>e.c);
+}
+function refocus(c,g){for(const el of $('cGroups').querySelectorAll(`details[data-g="${g}"] input[data-c]`))if(el.dataset.c===c){el.focus();break}}
+function renderConds(){
+  const box=$('cGroups'),idx=condIndex(M),met=metSet();
+  const scroll={};box.querySelectorAll('.box[data-g]').forEach(b=>scroll[b.dataset.g]=b.scrollTop);
+  const reqs=[...idx.values()].filter(e=>e.kind!=='bonus');
+  const inPlan=groupConds('plan'),planUnmet=inPlan.filter(c=>!met.has(c)).length;
+  $('cSum').textContent=reqs.length?`${reqs.filter(e=>met.has(e.c)).length} of ${reqs.length} conditions marked as met.`+(inPlan.length?` This plan needs ${inPlan.length}; ${planUnmet} not marked yet.`:''):'No mutation in the loaded data has conditions.';
+  const match=c=>!cFilter||c.toLowerCase().includes(cFilter);
+  const item=c=>{const e=idx.get(c);return`<label class="ck sm"><input type="checkbox" data-c="${esc(c)}"${met.has(c)?' checked':''}><span>${esc(condLabel(c))} <small>· ${e?e.n:0} mutation${e&&e.n===1?'':'s'}</small></span></label>`};
+  const group=(g,title,list)=>{const shown=list.filter(match).sort((a,b)=>condLabel(a).localeCompare(condLabel(b)));if(!shown.length)return'';
+    const n=list.filter(c=>met.has(c)).length,open=cFilter||openG.has(g);
+    return`<details class="cg" data-g="${g}"${open?' open':''}><summary><b>${esc(title)}</b><span class="cnt">${n} of ${list.length} met</span></summary><div class="acts"><button data-ga="${g}">Mark all met</button><button data-gn="${g}">Clear</button></div><div class="box" data-g="${g}">${shown.map(item).join('')}</div></details>`};
+  box.innerHTML=group('plan','Needed by this plan',inPlan)+KINDS.map(([k,title])=>group(k,title,groupConds(k))).join('');
+  box.querySelectorAll('.box[data-g]').forEach(b=>{if(scroll[b.dataset.g])b.scrollTop=scroll[b.dataset.g]});
+}
+
+function addTarget(){const v=$('tIn').value.trim();if(v&&!st.targets.includes(v))st.targets.push(v);$('tIn').value='';save();render()}
+$('tAdd').addEventListener('click',addTarget);$('tIn').addEventListener('keydown',e=>{if(e.key==='Enter')addTarget()});
+function addOwn(){const v=$('oIn').value.trim();if(v){st.drop=st.drop.filter(x=>x!==v);if(!st.add.includes(v)&&!myStock().stock[v])st.add.push(v)}$('oIn').value='';save();render()}
+$('oAdd').addEventListener('click',addOwn);$('oIn').addEventListener('keydown',e=>{if(e.key==='Enter')addOwn()});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.t!==undefined){st.targets.splice(+b.dataset.t,1)}
+  else if(b.dataset.o!==undefined){const s=b.dataset.o;if(st.add.includes(s))st.add=st.add.filter(x=>x!==s);else st.drop.push(s)}
+  else if(b.dataset.r!==undefined){st.drop=st.drop.filter(x=>x!==b.dataset.r)}
+  else if(b.dataset.ga!==undefined||b.dataset.gn!==undefined){const g=b.dataset.ga??b.dataset.gn,s=metSet();for(const c of groupConds(g))b.dataset.ga!==undefined?s.add(c):s.delete(c);st.met=[...s]}
+  else if(b.dataset.pt!==undefined){if(!st.targets.includes(b.dataset.pt))st.targets.push(b.dataset.pt)}
+  else if(b.id==='pMore'){pAll=true;renderProducts();return}
+  else return;save();render()});
+$('hive').addEventListener('input',e=>{const v=parseFloat(e.target.value);if(v>=0){st.hive=v;save();render()}});
+$('hive').addEventListener('change',()=>{$('hive').value=st.hive});
+$('cmode').addEventListener('change',e=>{st.mode=e.target.value;save();render()});
+$('cFind').addEventListener('input',e=>{cFilter=e.target.value.trim().toLowerCase();renderConds()});
+$('cGroups').addEventListener('change',e=>{const c=e.target.dataset.c;if(c==null)return;const s=metSet();e.target.checked?s.add(c):s.delete(c);st.met=[...s];const g=e.target.closest('details').dataset.g;save();render();refocus(c,g)});
+$('cGroups').addEventListener('toggle',e=>{const g=e.target.dataset&&e.target.dataset.g;if(g)e.target.open?openG.add(g):openG.delete(g)},true);
+$('sure').addEventListener('change',e=>{st.sure=e.target.checked;save();render()});
+$('mult').addEventListener('input',e=>{const v=parseFloat(e.target.value);if(v>0){st.mult=v;save();render()}});
+$('mult').addEventListener('change',()=>{$('mult').value=st.mult});
+$('file').addEventListener('change',e=>loadFiles(e.target.files));
+$('graph').addEventListener('click',e=>pickNode(e.target.closest('.nd')));
+$('graph').addEventListener('keydown',e=>{const n=e.target.closest&&e.target.closest('.nd');if(n&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pickNode(n)}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&selS){selS=null;applySel()}});
+const dz=$('drop');
+dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('on')});
+dz.addEventListener('dragleave',()=>dz.classList.remove('on'));
+dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('on');loadFiles(e.dataTransfer.files)});
+$('pasteBtn').addEventListener('click',async()=>{let j;try{j=JSON.parse($('paste').value)}catch(e){msg('Pasted text is not valid JSON: '+e.message,true);return}await ingest(j,'pasted text');$('paste').value=''});
+$('resetBtn').addEventListener('click',()=>{try{localStorage.removeItem('beeplan.data')}catch(e){}loadSample();msg('Back to sample data.');render()});
+const flash=(b,t)=>{const o=b.dataset.label||(b.dataset.label=b.textContent);b.textContent=t;clearTimeout(b._t);b._t=setTimeout(()=>b.textContent=o,1800)};
+$('copy').addEventListener('click',async e=>{try{await navigator.clipboard.writeText(render.text||'');flash(e.currentTarget,'Copied ✓')}catch(err){msg('Copy was blocked by the browser.',true)}});
+
+/* ---- Copy image: the route graph and every step, drawn onto one PNG at 2x.
+   The graph SVG takes its colours from CSS variables and the page font, neither of which
+   exist inside an <img>, so the export resolves the colours and embeds the font. Step text
+   is read back from the rendered list (with each piece's computed colour and weight). */
+const colorCache=new Map();
+const cssColor=v=>{if(!colorCache.has(v)){const e=document.createElement('span');e.style.color=v;document.body.appendChild(e);colorCache.set(v,getComputedStyle(e).color);e.remove()}return colorCache.get(v)};
+let fontCss=null;
+async function embeddedFont(){
+  if(fontCss!==null)return fontCss;fontCss='';
+  try{
+    const link=[...document.querySelectorAll('link[rel=stylesheet]')].find(l=>/fonts\.googleapis/.test(l.href));if(!link)return'';
+    const css=await(await fetch(link.href)).text(),out=[];
+    for(const blk of css.match(/@font-face\s*{[^}]*}/g)||[]){
+      if(!/Alegreya Sans/.test(blk)||!/U\+0000-00FF/.test(blk))continue; // latin subset of the sans face
+      const url=(blk.match(/url\(([^)]+)\)/)||[])[1];if(!url)continue;
+      const buf=new Uint8Array(await(await fetch(url)).arrayBuffer());let bin='';for(let i=0;i<buf.length;i+=32768)bin+=String.fromCharCode(...buf.subarray(i,i+32768));
+      out.push(blk.replace(/src:[^;]+;/,`src:url(data:font/woff2;base64,${btoa(bin)}) format('woff2');`));
+    }
+    fontCss=out.join('');
+  }catch(e){fontCss=''}
+  return fontCss;
+}
+async function graphImage(){
+  const svg=$('graph').querySelector('svg');if(!svg)return null;
+  const w=+svg.getAttribute('width'),h=+svg.getAttribute('height');
+  let x=svg.outerHTML.replace(/<title>[\s\S]*?<\/title>/g,'').replace(/<text[^>]*>· click a bee to trace its links<\/text>/,'')
+    .replace(/var\(--([\w-]+)\)/g,(m,n)=>cssColor(`var(--${n})`)).replace(/ (class|tabindex|role|aria-label|data-[\w-]+)="[^"]*"/g,'');
+  const font=await embeddedFont();
+  x=x.replace(/^<svg/,`<svg xmlns="http://www.w3.org/2000/svg" font-family="'Alegreya Sans',Helvetica,Arial,sans-serif"`).replace(/(<svg[^>]*>)/,`$1<style>${font}</style>`);
+  const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(x);
+  await img.decode();return{img,w,h};
+}
+// rich text runs from a rendered element: [{t, color, weight}], skipping the alternative-recipe list
+function runs(el){
+  const out=[];const walk=n=>{for(const c of n.childNodes){
+    if(c.nodeType===3){if(c.textContent){const cs=getComputedStyle(c.parentElement);out.push({t:c.textContent,color:cs.color,weight:+cs.fontWeight>=600?700:500})}}
+    else if(c.nodeType===1&&!['DETAILS','TITLE','BUTTON'].includes(c.tagName))walk(c);
+  }};walk(el);return out;
+}
+const SANS="'Alegreya Sans',Helvetica,Arial,sans-serif";
+// lay runs out in lines no wider than maxW: [[{t,color,weight,x}]]
+function wrapRuns(ctx,rs,size,maxW){
+  const lines=[[]];let x=0;
+  for(const r of rs)for(const word of r.t.split(/(\s+)/)){
+    if(!word)continue;ctx.font=`${r.weight} ${size}px ${SANS}`;const w=ctx.measureText(word).width;
+    if(/^\s+$/.test(word)){if(x>0)x+=w;continue}
+    if(x>0&&x+w>maxW){lines.push([]);x=0}
+    lines.at(-1).push({...r,t:word,x});x+=w;
+  }
+  return lines;
+}
+async function planImage(){
+  await document.fonts.ready;
+  const g=await graphImage();
+  const PAD=32,COL=860,CGAP=40,W=Math.max(COL+PAD*2,(g?g.w:0)+PAD*2);
+  // a wide graph leaves room for the steps in several columns under it
+  const ncol=Math.max(1,Math.floor((W-PAD*2+CGAP)/(COL+CGAP))),cw=(W-PAD*2-CGAP*(ncol-1))/ncol,TW=cw-48;
+  const meas=document.createElement('canvas').getContext('2d');
+  // groups (one per step or note): {n, blocks:[{lines,size,indent,lh,gap}], h}
+  const groups=[];let cur=null;
+  const block=(rs,size,indent=0,gap=2)=>{const lines=wrapRuns(meas,rs,size,TW+48-indent);cur.blocks.push({lines,size,indent,lh:Math.round(size*1.35),gap})};
+  const group=n=>{cur={n,blocks:[]};groups.push(cur)};
+  const mute=cssColor('var(--mute)');
+  for(const box of $('missBox').children){group(null);for(const el of box.querySelectorAll('b,li'))block(el.tagName==='B'?runs(el):[{t:'• ',color:mute,weight:500},...runs(el)],el.tagName==='B'?16:14,0,4)}
+  [...$('steps').children].forEach((li,i)=>{group(i+1);
+    block(runs(li.querySelector('.eq')),18,48);
+    const meta=li.querySelector(':scope > div > .meta');if(meta)block(runs(meta),14,48);
+    const fit=li.querySelector('.fit');if(fit)block(runs(fit),13,48);
+    for(const x of li.querySelectorAll('.prod'))block(runs(x),13,48)});
+  for(const gr of groups){gr.blocks.at(-1).gap=16;gr.h=gr.blocks.reduce((t,b)=>t+b.lines.length*b.lh+b.gap,0)}
+  // fill columns in order, each up to about an even share of the height
+  const all=groups.reduce((t,x)=>t+x.h,0),share=all/ncol,cols=[[]];let ch=0;
+  for(const gr of groups){if(cols.at(-1).length&&cols.length<ncol&&ch+gr.h/2>share){cols.push([]);ch=0}cols.at(-1).push(gr);ch+=gr.h}
+  const colH=Math.max(0,...cols.map(c=>c.reduce((t,x)=>t+x.h,0)));
+  const head=56,sub=26,H=PAD+head+sub+16+(g?g.h+24:0)+colH+PAD+18;
+  const scale=Math.max(1,Math.min(2,8000/W,16000/H));
+  const cv=document.createElement('canvas');cv.width=Math.round(W*scale);cv.height=Math.round(H*scale);
+  const ctx=cv.getContext('2d');ctx.scale(scale,scale);
+  ctx.fillStyle=cssColor('var(--bg)');ctx.fillRect(0,0,W,H);
+  let y=PAD;
+  ctx.fillStyle=cssColor('var(--ink)');ctx.font=`800 30px Alegreya,Georgia,serif`;
+  ctx.fillText('Bee route: '+(st.targets.join(', ')||'no targets'),PAD,y+32);y+=head;
+  ctx.fillStyle=mute;ctx.font=`500 15px ${SANS}`;
+  ctx.fillText(`${$('total').textContent} ${$('sumTxt').textContent}${st.sure?' · every mutation assumed to succeed (Frame of Frenzy)':st.mult!==1?` · chance ×${st.mult}`:''}`,PAD,y);y+=sub;
+  if(g){
+    ctx.fillStyle=cssColor('var(--panel)');ctx.strokeStyle=cssColor('var(--line)');ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.roundRect(PAD-8,y-8,g.w+16,g.h+16,12);ctx.fill();ctx.stroke();
+    ctx.drawImage(g.img,PAD,y,g.w,g.h);y+=g.h+24;
+  }
+  const top=y;
+  cols.forEach((col,ci)=>{
+    const x0=PAD+ci*(cw+CGAP);let yy=top;
+    for(const gr of col)gr.blocks.forEach((b,bi)=>{
+      if(bi===0&&gr.n!=null){ // numbered honey hexagon, like the page
+        const cx=x0+18,cy=yy+b.lh/2+1;ctx.fillStyle=cssColor('var(--honey)');ctx.beginPath();
+        for(let k=0;k<6;k++){const a=Math.PI/3*k;ctx[k?'lineTo':'moveTo'](cx+16*Math.cos(a),cy+16*Math.sin(a))}ctx.fill();
+        ctx.fillStyle='#2b2010';ctx.font=`700 14px ${SANS}`;ctx.textAlign='center';ctx.fillText(String(gr.n),cx,cy+5);ctx.textAlign='left';
+      }
+      for(const line of b.lines){yy+=b.lh;for(const r of line){ctx.font=`${r.weight} ${b.size}px ${SANS}`;ctx.fillStyle=r.color;ctx.fillText(r.t,x0+b.indent+r.x,yy-Math.round(b.size*.3))}}
+      yy+=b.gap;
+    });
+  });
+  ctx.fillStyle=mute;ctx.font=`500 12px ${SANS}`;ctx.fillText('GTNH bee route planner · '+new Date().toLocaleDateString(),PAD,H-PAD+6);
+  return new Promise(r=>cv.toBlob(r,'image/png'));
+}
+$('copyImg').addEventListener('click',async e=>{
+  const b=e.currentTarget;b.disabled=true;flash(b,'Drawing…');
+  const blob=planImage();
+  try{
+    if(!window.ClipboardItem||!navigator.clipboard?.write)throw new Error('no image clipboard');
+    await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]); // promise form: works in Safari too
+    flash(b,'Copied ✓');
+  }catch(err){
+    try{const a=document.createElement('a');a.href=URL.createObjectURL(await blob);a.download='bee-route.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);flash(b,'Saved PNG');msg("This browser can't copy images, so the picture was downloaded instead.")}
+    catch(e2){msg('Could not make the image: '+e2.message,true);console.error(e2)}
+  }finally{b.disabled=false}
+});
+
+let restored=false;
+try{const d=JSON.parse(localStorage.getItem('beeplan.data')||'null');if(d&&Array.isArray(d.M)&&d.M.length){M=normMutations(d.M);V=variants(M);unsplit=Array.isArray(d.unsplit)?d.unsplit:[];bees=Array.isArray(d.bees)?d.bees:[];spl=Array.isArray(d.spl)?d.spl:[];stock=d.stock||{};restock();sample=false;restored=true}}catch(e){}
+if(!restored)loadSample();
+render();
+try{document.fonts.ready.then(()=>render())}catch(e){}
+}
+</script>
+</body></html>

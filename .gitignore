@@ -1,0 +1,12 @@
+node_modules/
+.lua52/
+.lua53/
+tests/out/
+.DS_Store
+# local beedump output and diagnostics (copies live in tests/fixtures)
+oc/*.json
+oc/*.txt
+# local copy of the modpack, read for bee data
+modpack/
+__pycache__/
+!oc/manifest.txt
