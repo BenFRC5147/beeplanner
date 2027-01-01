@@ -29,7 +29,7 @@ local function bare(s) s = tostring(s):gsub("%s*\1.*$", ""); return s:find("%.$"
 local function say(s) M.say(plain(s)) end
 local IMP, API, SAM, MUT = M.IMP, M.API, M.SAM, M.MUT
 pcall(function() -- the last run's log is kept, for when it stopped and a new one was started
-  if not io.open(M.home .. "/beeloop.log", "r") then return end
+  if not M.exists("beeloop.log") then return end
   os.remove(M.home .. "/beeloop.old.log"); os.rename(M.home .. "/beeloop.log", M.home .. "/beeloop.old.log")
 end)
 M.log("beeloop.log")
@@ -100,8 +100,14 @@ end
 
 ---------------------------------------------------------------- small files of key=value lines
 local function readFile(name)
-  local f = io.open(M.home .. "/" .. name, "r")
-  if not f then return nil end
+  local f, why
+  for i = 1, 5 do -- a file that's there but can't be opened mustn't pass for a missing one
+    f, why = io.open(M.home .. "/" .. name, "r")
+    if f then break end
+    if not why or why:lower():find("not found", 1, true) or why:find("No such file", 1, true) then return nil end
+    if i < 5 then os.sleep(0.5) end -- Lua may close forgotten files meanwhile
+  end
+  if not f then stop("can't open " .. M.home .. "/" .. name .. " (" .. why .. "). The file is still there, so nothing is lost: " .. (host and "press F10 to close beeplan, then start it again." or "restart the computer, then type it again.")) end
   local t = {}
   for l in f:lines() do local k, v = l:match("^([^=]+)=(.*)$"); if k then t[k] = v end end
   f:close()
@@ -113,7 +119,7 @@ local function writeFile(name, t)
   for k, v in pairs(t) do f:write(k, "=", tostring(v), "\n") end
   f:close()
 end
-local function forget(name) if io.open(M.home .. "/" .. name, "r") then os.remove(M.home .. "/" .. name) end end
+local function forget(name) if M.exists(name) then os.remove(M.home .. "/" .. name) end end
 
 ---------------------------------------------------------------- what stands round the apiary
 -- flower gene -> is it there. Fire (GregTech's Flaming) is left out on purpose.
@@ -444,10 +450,10 @@ end
 
 ---------------------------------------------------------------- the Mutatron
 local function mut(s) return M.tp.getStackInSlot(M.side.mutatron, s) end
--- species whose mutation conditions count even in the Mutatron (its REQUIREMENTS overrides)
+-- species whose mutation conditions count even in the Mutatron (its REQUIREMENTS overrides); beecore.lua has the same list
 local STRICT = { ["forestry.speciesLeporine"] = 1, ["forestry.speciesMerry"] = 1, ["forestry.speciesTipsy"] = 1, ["forestry.speciesTricky"] = 1, ["extrabees.species.chad"] = 1,
   ["gregtech.bee.speciesCosmicneutronium"] = 1, ["gregtech.bee.speciesInfinitycatalyst"] = 1, ["gregtech.bee.speciesInfinity"] = 1, ["gregtech.bee.speciesAmericium"] = 1,
-  ["gregtech.bee.speciesEuropium"] = 1, ["gregtech.bee.speciesKevlar"] = 1, ["gregtech.bee.speciesDrake"] = 1 }
+  ["gregtech.bee.speciesEuropium"] = 1, ["gregtech.bee.speciesKevlar"] = 1, ["gregtech.bee.speciesDrake"] = 1, ["computronics.speciesScummy"] = 1 }
 -- "secret" ones, of those that share their pair: when another bee can come too, the Mutatron picks a secret one only 10% of the time
 local SECRET = { ["forestry.speciesLeporine"] = 1, ["forestry.speciesMerry"] = 1, ["forestry.speciesTipsy"] = 1 }
 local climates -- uid -> temperature, humidity, name

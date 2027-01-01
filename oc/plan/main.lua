@@ -170,8 +170,8 @@ function act.fix(f)
 end
 -- Species whose princesses beeloop may use up: the spare= line of its settings
 local function settings()
-  local f = io.open(HOME .. "/beeloop.cfg", "r")
-  if not f then return nil end
+  local f, why = io.open(HOME .. "/beeloop.cfg", "r")
+  if not f then return nil, nil, why end
   local lines, spare = {}, {}
   for l in f:lines() do
     local v = l:match("^spare=(.*)$")
@@ -189,8 +189,11 @@ function act.isSpare(name) local r = S.data.species[name]; return r and r.uid an
 function act.toggleSpare(name)
   local uid = S.data.species[name].uid
   if not uid then return end
-  local lines, l = settings()
-  if not lines then S.status = "First close beeplan with F10 and type: beeloop setup" return end
+  local lines, l, why = settings()
+  if not lines then
+    S.status = tostring(why):find("too many", 1, true) and "can't open beeloop's settings (" .. why .. "): close beeplan with F10 and start it again" or "First close beeplan with F10 and type: beeloop setup"
+    return
+  end
   local on = true
   for i = #l, 1, -1 do if l[i] == uid then table.remove(l, i); on = false end end
   if on then l[#l + 1] = uid end

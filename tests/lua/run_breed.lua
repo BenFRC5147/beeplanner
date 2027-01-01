@@ -59,6 +59,8 @@ local function run(w, steps, o)
   local rig, why, scr
   local t0 = os.clock()
   shots = {}
+  local unclosed
+  io.open, unclosed = dofile("tests/mock/handles.lua")(realOpen)
   sim.play(w, {}, { crafter = not o.lazy, within = function(comps, advance, out)
     rig = dofile("tests/mock/rig.lua")(outDir, { W = o.W, H = o.H })
     for k, c in pairs(comps) do rig.comps[k] = c end
@@ -106,6 +108,8 @@ local function run(w, steps, o)
     rig.left = #steps - at + 1
     return ""
   end })
+  io.open = realOpen
+  check(unclosed() == 0 or rig.e == "CRASH" or why, "beeplan left " .. unclosed() .. " files open")
   if arg[2] then print(("%.1f s, clock %s, %s"):format(os.clock() - t0, w.clock, steps[#steps][1])) end
   check(not why, tostring(why))
   check(rig.ok or rig.e == "CRASH" or why, "beeplan ran: " .. tostring(rig.e))
@@ -156,6 +160,20 @@ run(w, { { "Pick a target", "key:" .. F5 }, { "3 held", "type:far" }, { "Make Fa
 w = newWorld(); run(w, script({ "READY", Q }, { "NOT STARTED", function() os.remove(outDir .. "/beeloop.lua") end }, { "NOT STARTED", "click:Make Goal" }, { "copy beeloop.lua there", function() write("beeloop.lua", "-- old\nprint('x')\n") end }, { "copy beeloop.lua there", "click:Make Goal" }, { "is too old", "key:" .. F10 }))
 w = newWorld({ noSampler = true }); run(w, script({ "NEEDS YOU", "key:" .. F10, name = "fix" })); has(shots[4], "[FIX]", "a missing machine")
 w = newWorld(); os.remove(outDir .. "/beeloop.cfg"); run(w, script({ "type beeloop setup", "key:" .. F10 }))
+-- run after run without leaving beeplan: no file may stay open, as the 17th can't be opened and the settings would seem gone
+do
+  w = newWorld()
+  local t = { { "READY TO START", Q } }
+  for _ = 1, 20 do t[#t + 1] = { "NOT STARTED", "click:Make Goal" }; t[#t + 1] = { "READY TO START", Q } end
+  t[#t + 1] = { "NOT STARTED", "key:" .. F10 }
+  run(w, script(table.unpack(t)))
+  -- files left open by something else: it says so, and doesn't ask for the setup again
+  w = newWorld()
+  local keep = {}
+  run(w, script({ "READY TO START", Q }, { "NOT STARTED", function() for i = 1, 15 do keep[i] = assert(io.open(outDir .. "/beeloop.cfg", "r")) end end },
+    { "NOT STARTED", "click:Make Goal" }, { "too many open handles", function() for _, f in ipairs(keep) do f:close() end end, name = "handles" }, { "nothing is lost", "click:Make Goal" }, { "READY TO START", Q }, { "NOT STARTED", "key:" .. F10 }))
+  check(not table.concat(shots, "\n"):find("beeloop setup", 1, true), "open files: no word of the setup")
+end
 -- sampling from the Checklist: one bee, then all that are missing
 for _, size in ipairs({ { 160, 50 }, { 80, 25 } }) do
   local o = { W = size[1], H = size[2] }

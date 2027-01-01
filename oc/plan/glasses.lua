@@ -87,8 +87,8 @@ local function hudUpdate(S)
       local qp = Data.held(d, q)
       local _, dd = Data.held(d, dr)
       add(SEC .. "7" .. T.chance(m) .. " · " .. T.attempts(m) .. " · you hold " .. qp .. (qp == 1 and " princess, " or " princesses, ") .. dd .. " drones")
-      for _, c in ipairs((m.src or m).cond) do
-        if C.condKind(c) ~= "bonus" then add(SEC .. "6• " .. c) end
+      for _, c in ipairs(T.conditions(m)) do
+        if c[2] ~= "bonus" then add(SEC .. (c[2] == "need" and "c! " or "a✓ ") .. c[1] .. (c[2] == "need" and "" or SEC .. "7 (not in the Mutatron)")) end
       end
       if x.fit then
         local ok, text = T.fit(x.fit, q)

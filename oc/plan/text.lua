@@ -62,6 +62,14 @@ function T.fit(f, s)
   return false, ("%s can't work there (native %s, %s): needs %s"):format(who, climName(f.native), tol, table.concat(fix, " and ")), table.concat(need, ", ")
 end
 
+-- a step's conditions: { text, kind }, kind "need" when they must hold even in the Mutatron, "free" when it ignores them, or "bonus"
+function T.conditions(m)
+  m = m.src or m
+  local out = {}
+  for _, c in ipairs(m.cond) do out[#out + 1] = { c, C.condKind(c) == "bonus" and "bonus" or m.strict and "need" or "free" } end
+  return out
+end
+
 -- a step on one line, for chat
 function T.step(p, i)
   local m = p.steps[i]
@@ -69,8 +77,8 @@ function T.step(p, i)
   if m.multiply then return ("Step %d/%d: multiply %s drones, %d rounds"):format(i, #p.steps, m.r, m.multiply.cycles) end
   local t = ("Step %d/%d: %s princess × %s drones → %s (%s, %s)"):format(i, #p.steps, p.info[i].princess, p.info[i].drone, m.r,
     T.chance(m), T.attempts(m))
-  for _, c in ipairs((m.src or m).cond) do
-    if C.condKind(c) ~= "bonus" then t = t .. "; " .. c:gsub("%.$", "") end
+  for _, c in ipairs(T.conditions(m)) do
+    if c[2] ~= "bonus" then t = t .. "; " .. c[1]:gsub("%.$", "") .. (c[2] == "need" and " (the Mutatron needs this)" or " (not in the Mutatron)") end
   end
   return t
 end

@@ -39,7 +39,7 @@ default genes, as a princess from a mutation or the Mutatron does:
 - pages with exactly her own climate;
 - the other climates she tolerates, with one example page for each.
 
-"Do this cross in" is a separate line: it appears only when the mutation itself needs a climate
+The climate and "Do this cross in" lines are about an apiary, as the Mutatron ignores both. "Do this cross in" is a separate line: it appears only when the mutation itself needs a climate
 or biome. A `?` after a page number means the page hasn't been checked in the book in game
 (see `BIOME_BOOK.md`; pages are for GTNH 2.9.0, and should be the same in 2.9.2).
 
@@ -187,7 +187,8 @@ the species gene turns up. Type `beeloop make naquadria 20 dry` first: it names 
 - **By hand** (`hand`, or the button in the Breeding view; off by default): for those pairs only, it imprints one princess and one drone and asks you to cross
   them. In an apiary, put the block it names right under it; a wrong bee there doesn't cost the parents. An Advanced Mutatron lets you pick the bee. It
   goes on once a purebred princess and drone of the new species, or a queen from an Advanced Mutatron, are in the bees' ME system. `beeloop nohand` switches back. Only simulated so far.
-- 12 species need their real conditions at the Mutatron, such as a block under it.
+- 13 species need their real conditions at the Mutatron, such as a block under it: Americium, Chad, Cosmic Neutronium, Drake, Europium, Infinity,
+  Infinity Catalyst, Kevlar, Leporine, Merry, Scummy, Tipsy and Tricky. The Plan view shows those conditions in red, and the ones the Mutatron ignores in green.
 - The computer can't take a parent back out of the Mutatron, so if it refuses a pair, take the drone out by hand.
 
 ### A whole route
@@ -204,7 +205,7 @@ Run in game: a one-step route to Uranium, which lost its first queen, turned a s
 and a two-step one to Neutronium.
 
 ### Species that need a block or a date
-The Mutatron checks this for 12 species. The route lists it, and the breeding pauses for it on the screen, the glasses and in chat.
+The Mutatron checks this for 13 species. The route lists it, and the breeding pauses for it on the screen, the glasses and in chat.
 - **A block directly under the Mutatron**: Americium, Europium, Cosmic Neutronium, Infinity Catalyst, Infinity, Kevlar, Drake. It tries
   the pair every 30 seconds until the block is there; **It's ready** (or Y in `beeloop`) tries at once. The princess stays safe in ME meanwhile.
   Leave the block there until the Mutatron has started.

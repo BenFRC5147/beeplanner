@@ -90,7 +90,10 @@ if not cfg.repo then
   return "off"
 end
 -- a run left unfinished could meet a program that reads its state differently
-if quiet and cfg.robot ~= "yes" and io.open(HOME .. "beeloop.state", "r") then return "busy" end
+if quiet and cfg.robot ~= "yes" then
+  local f = io.open(HOME .. "beeloop.state", "r")
+  if f then f:close(); return "busy" end
+end
 
 local base = ("https://raw.githubusercontent.com/%s/%s/"):format(cfg.repo, cfg.branch)
 local man, why = get(base .. "oc/manifest.txt", nil, quiet and 5 or 20)

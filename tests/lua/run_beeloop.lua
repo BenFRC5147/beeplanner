@@ -444,12 +444,15 @@ local function play(w, args, opts)
   io.write = function(s) out[#out + 1] = s end
   io.read = function() return table.remove(answers, 1) or "y" end
   io.open = function(p, m) if p:match("^oc/") then return realOpen(p, m) end return fakeFile(w, p:match("[^/]*$"), m) end
+  local unclosed
+  io.open, unclosed = dofile("tests/mock/handles.lua")(io.open)
   os.remove = function(p) w.files[p:match("[^/]*$")] = nil end
   local prog = assert(loadfile("oc/beeloop.lua"))
   local ok, e = pcall(prog, table.unpack(args))
   io.open, os.remove, os.sleep, print, io.write, io.read = realOpen, realRemove, realSleep, realPrint, realWrite, realRead
   local text = table.concat(out, "\n")
   check(ok and not text:find("traceback", 1, true) or text:find("CRASH", 1, true), table.concat(args, " ") .. " ran: " .. tostring(e) .. "\n" .. text:sub(-1500))
+  check(unclosed() == 0 or text:find("CRASH", 1, true), table.concat(args, " ") .. " left " .. unclosed() .. " files open")
   for _ = 1, 10 do w.clock = w.clock + 0.5; tick(w) end
   return text
 end

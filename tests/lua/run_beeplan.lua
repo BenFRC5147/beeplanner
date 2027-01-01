@@ -128,6 +128,11 @@ shot("recovered")
 rig.push({ "touch", "screen", 20, 12 }) -- the fourth step in the list
 shot("clicked")
 key(0, 211)
+-- conditions: which ones the Mutatron needs
+typeText("kevlar"); key(13, 28)
+for _ = 1, 80 do key(0, 208) end
+shot("strict")
+key(0, 211)
 
 local ok, e = pcall(chunk, abs)
 check(ok, "beeplan ran: " .. tostring(e))
@@ -138,6 +143,15 @@ check(shots.start and shots.start:find("Targets: none yet", 1, true), "start scr
 check(shots.search and shots.search:find("Xenon", 1, true), "typing 'xeno' suggests Xenon")
 check(shots.xenon and shots.xenon:find("Route: %d+ steps"), "Xenon gets a route")
 check(shots.xenon and shots.xenon:find("Step 1:", 1, true), "the first step is shown in detail")
+check(shots.xenon and shots.xenon:find("✓ 1 condition", 1, true) and shots.xenon:find("Not needed in the Mutatron", 1, true), "a condition the Mutatron ignores")
+check(shots.strict and shots.strict:find("needs 1 condition", 1, true) and shots.strict:find("! Requires Epic Elemental", 1, true) and shots.strict:find("right under", 1, true), "a condition the Mutatron needs")
+do -- loop.lua keeps its own copy of the list
+  local f = io.open("oc/plan/loop.lua"); local s = f:read("*a"); f:close()
+  local n, C = 0, dofile("oc/beecore.lua")
+  for u in s:match("local STRICT = (%b{})"):gmatch('%["(.-)"%]') do n = n + 1; check(C.STRICT[u], "strict in both: " .. u) end
+  for _ in pairs(C.STRICT) do n = n - 1 end
+  check(n == 0, "the two lists of strict species match")
+end
 check(shots.step3 and shots.step3:find("Step 3:", 1, true), "Down moves to step 3")
 check(shots.products and shots.products:find("makes", 1, true), "? searches products")
 local st = io.open(outDir .. "/beeplan.state"); local state = st and st:read("*a") or ""; if st then st:close() end

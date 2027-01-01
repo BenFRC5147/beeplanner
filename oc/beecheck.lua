@@ -298,6 +298,8 @@ local DB_SLOT = 1
 
 M.home = (os.getenv and os.getenv("HOME")) or "/home"
 local logFile, logName
+-- is the file there? It must be closed again: a computer can have 16 files open, and then every open fails
+function M.exists(name) local f = io.open(M.home .. "/" .. name, "r"); if f then f:close() end return f ~= nil end
 function M.log(name) logName = name; logFile = io.open(M.home .. "/" .. name, "w") end
 function M.closeLog() if logFile then logFile:close(); logFile = nil end end
 local function say(...)

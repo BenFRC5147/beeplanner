@@ -85,6 +85,12 @@ function C.condKind(c)
   for _, k in ipairs(C.KINDS) do if k[3](c) then return k[1] end end
   return "other"
 end
+-- Species whose conditions all count in the Mutatron too, at its own block, biome and hour (Gendustry's REQUIREMENTS:
+-- the pack's tuning.cfg, and Scummy from Computronics). It ignores every other species' conditions. loop.lua has the same list.
+C.STRICT = {}
+for _, u in ipairs({ "forestry.speciesLeporine", "forestry.speciesMerry", "forestry.speciesTipsy", "forestry.speciesTricky", "extrabees.species.chad",
+  "gregtech.bee.speciesCosmicneutronium", "gregtech.bee.speciesInfinitycatalyst", "gregtech.bee.speciesInfinity", "gregtech.bee.speciesAmericium",
+  "gregtech.bee.speciesEuropium", "gregtech.bee.speciesKevlar", "gregtech.bee.speciesDrake", "computronics.speciesScummy" }) do C.STRICT[u] = true end
 function C.isReq(c) return not isBonus(c) end
 function C.condLabel(c)
   local x = c:match("^[Rr]equires (.-) as a foundation%.?$")
@@ -152,7 +158,7 @@ function C.normMutations(list)
   local out, keys, vars, varSeen = {}, {}, {}, {}
   local EMPTY = {}
   for i, m in ipairs(ms) do
-    local o = { a = m.a, b = m.b, r = m.r, c = m.c, cond = #m.cond > 0 and m.cond or EMPTY }
+    local o = { a = m.a, b = m.b, r = m.r, c = m.c, cond = #m.cond > 0 and m.cond or EMPTY, strict = C.STRICT[m.rId or ""] }
     for _, k in ipairs({ "a", "b", "r" }) do
       local id = m[k .. "Id"]
       if id then

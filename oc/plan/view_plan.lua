@@ -110,14 +110,14 @@ local function drawList(S, act)
         local flags = {}
         if f then flags[#flags + 1] = f.ok and "✓ climate" or "✗ climate" end
         local nreq = #C.unmet(m.src or m, {})
-        if nreq > 0 then flags[#flags + 1] = nreq .. " condition" .. (nreq > 1 and "s" or "") end
+        if nreq > 0 then flags[#flags + 1] = ((m.src or m).strict and "needs " or "✓ ") .. nreq .. " condition" .. (nreq > 1 and "s" or "") end
         if m.extra then flags[#flags + 1] = "another princess" end
         if m.short then flags[#flags + 1] = "no princess left" end
         if m.droneShort then flags[#flags + 1] = "short of drones" end
         local mx = put(6, y + 1, meta .. (#flags > 0 and "  " or ""), K.dim, bg)
         local fx = 6 + mx
         for _, fl in ipairs(flags) do
-          local c = (fl:sub(1, 3) == "✓" and K.ok) or ((fl == "no princess left" or fl == "short of drones" or fl:sub(1, 3) == "✗") and K.bad) or K.warn
+          local c = (fl:sub(1, 3) == "✓" and K.ok) or ((fl == "no princess left" or fl == "short of drones" or fl:sub(1, 3) == "✗" or fl:sub(1, 6) == "needs ") and K.bad) or K.warn
           fx = fx + put(fx, y + 1, fl .. "  ", c, bg, LW - fx)
         end
       end
@@ -157,14 +157,18 @@ local function detailLines(d, p, i)
   if d.own.has[m.r] and not m.extra then add("You have drones of " .. m.r .. "; this gets its princess.", K.dim) end
   if m.fresh then add("Uses a princess bred earlier in this route, with her species' default genes.", K.dim) end
   T.pageLines(m.r, "the new " .. m.r .. " princess", x.pages, add, K)
-  local cond = (m.src or m).cond
+  local cond = T.conditions(m)
   if #cond > 0 then
-    add("Conditions (the Mutatron ignores most of these):", K.acc)
-    for _, c in ipairs(cond) do add("  • " .. c, C.condKind(c) == "bonus" and K.dim or K.warn) end
+    add("Conditions:", K.acc)
+    for _, c in ipairs(cond) do
+      if c[2] == "need" then add("  ! " .. c[1] .. " Needed in the Mutatron too" .. (C.condKind(c[1]) == "foundation" and ": put it right under the Mutatron." or "."), K.bad)
+      elseif c[2] == "free" then add("  ✓ " .. c[1] .. " Not needed in the Mutatron, only in an apiary.", K.ok)
+      else add("  • " .. c[1], K.dim) end
+    end
   end
   if x.fit then
     local ok, text, need = T.fit(x.fit, q)
-    add("Climate needed for this cross: " .. need .. " (" .. C.biomeText(m.src or m) .. ")", K.acc)
+    add("Climate for this cross in an apiary: " .. need .. " (" .. C.biomeText(m.src or m) .. ")", K.acc)
     add((ok and "✓ " or "✗ ") .. text, ok and K.ok or K.bad)
   end
   if x.breedIn then
