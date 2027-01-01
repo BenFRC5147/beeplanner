@@ -6,6 +6,7 @@
 --     title, run, held, steps, craft, need, ready     what beeloop last told (see `host` in loop.lua)
 --     log, scroll                               its messages
 --     result, text                              how it ended
+--     fixes     what would let it go on: { label, job } or { label, view }, as buttons
 local computer = require("computer")
 local event = require("event")
 
@@ -43,7 +44,7 @@ end
 function Breed.run(home, m, ui)
   local args = m.job
   m.job, m.on, m.phase, m.log, m.scroll = nil, true, "checking", {}, 0
-  for _, k in ipairs({ "run", "held", "steps", "craft", "robot", "need", "ready", "go", "result", "text", "answer", "stop", "leave" }) do m[k] = nil end
+  for _, k in ipairs({ "run", "held", "steps", "craft", "robot", "need", "ready", "go", "result", "text", "fixes", "answer", "stop", "leave" }) do m[k] = nil end
 
   local drawn = computer.uptime()
   -- a fault in the screen must not stop the breeding halfway through a bee
@@ -71,7 +72,7 @@ function Breed.run(home, m, ui)
   function host.ask()
     if m.stop then return false end
     m.phase = "ask"
-    if #args == 0 then m.answer = true end -- "Carry on" was the answer
+    if #args == 0 or args.carry then m.answer = true end -- "Carry on" was the answer
     draw()
     while m.answer == nil and not m.stop do host.event(event.pull(2)) end
     local yes = m.answer and not m.stop
@@ -82,7 +83,8 @@ function Breed.run(home, m, ui)
   function host.tell(t)
     for k, v in pairs(t) do m[k] = v end
     if t.need == false then m.need = nil end
-    if t.need then pcall(ui.alert, t.need) end
+    if t.need or t.alert then pcall(ui.alert, t.need or t.alert) end
+    m.alert = nil
     m.dirty = true
   end
   draw()
@@ -94,7 +96,7 @@ function Breed.run(home, m, ui)
   else
     local first = f:read("*l") or ""
     f:close()
-    if not first:find("For beeplan: 3", 1, true) then e = path .. " is too old for this beeplan: copy the new beeloop.lua too." end
+    if not first:find("For beeplan: 4", 1, true) then e = path .. " is too old for this beeplan: copy the new beeloop.lua too, or run beeupdate." end
   end
   if not e then
     -- both programs have modules of these names

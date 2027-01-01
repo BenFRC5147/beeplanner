@@ -193,7 +193,7 @@ local function tick(w)
     local a, b = GENES[m[1].tag], GENES[m[2].tag]
     local all = {}
     for _, x in ipairs(o.crosses) do if x[1] == a.g[0][1] and x[2] == b.g[0][1] or x[2] == a.g[0][1] and x[1] == b.g[0][1] then all[#all + 1] = x[3] end end
-    local r = KINDS[all[math.random(#all)]]
+    local r = KINDS[#all > 1 and w.onlyFirst or all[math.random(#all)]]
     local bad = a.ignoble
     if not bad and math.random(100) <= (o.degrade or 30) then bad = true end
     w.mutBusy = { at = w.clock + (o.mutating or 40), it = a.ignoble and math.random(100) <= 80 and { name = "gendustry:Waste", label = "Genetic Waste", size = 1 }
@@ -296,6 +296,10 @@ local function play(w, args, opts)
         for i, s in ipairs(w.ME) do if s.tag == geneSample(0, "extrabees.species.ocean").tag then table.remove(w.ME, i) break end end
         put(w, template({ [0] = "extrabees.species.ocean" }))
       end
+      if opts.hand and not w.handed and w.clock % 20 == 0 then -- a player who crosses the pair in an apiary, which takes a while
+        for i = 1, #out do if out[i]:find("BY HAND: Cross", 1, true) then w.handAt = w.handAt or w.clock + 300 end end
+        if w.handAt and w.clock >= w.handAt then w.handed = true; for _, b in ipairs(opts.hand) do put(w, b) end end
+      end
       if opts.crashAt and w.clock >= opts.crashAt then opts.crashAt = nil; error("CRASH", 0) end
     end
   end
@@ -386,7 +390,7 @@ local function play(w, args, opts)
           end
         end
         if b == 5 then check(st.name == ({ "gendustry:GeneSampleBlank", "gendustry:Labware", D })[j], "the right thing goes into Sampler slot " .. j .. ": " .. st.name) end
-        if b == 1 and j == 3 and st.name ~= D and not risky then
+        if b == 1 and j == 3 and st.name ~= D and not (risky or w.allowed) then
           local uid, spare = GENES[st.tag].g[0][1], false
           for _, s in ipairs(w.ME) do
             local x = GENES[s.tag]
@@ -539,7 +543,7 @@ do
   at({}, { "moon", "20", "dry" })
   w.files["beeloop.state"] = "name=Moon\nuid=" .. uid .. "\ntarget=8\nkeep=1\nlose=1\nlost=0\nlives=0\ngoing=no\n"
   w.api[6] = bee(Q, "Moon", { g = moon, mate = moon })
-  t = play(w, {}); has(t, "swap the Light Upgrade for a Night Upgrade and carry on", "stuck by day"); check(w.api[6], "stuck by day: she's still inside")
+  t = play(w, {}); has(t, "if she only works at night, give it a Night Upgrade", "stuck by day"); check(w.api[6], "stuck by day: she's still inside")
   for _, late in ipairs({ false, true }) do
     if late then -- she starts before it's carried on, or she was taken out
       w.files["beeloop.state"] = "name=Moon\nuid=" .. uid .. "\ntarget=30\nkeep=1\nlose=1\nlost=0\nlives=0\ngoing=left\n"
@@ -568,32 +572,32 @@ end
 do
   local mix = ocean(); mix[0] = { "extrabees.species.ocean", "x.dominant" }
   w = world({ bees = stock(nil, { bee(P, "Other", { g = mix }), bee(D, "Other", { g = mix }, 50) }) })
-  t = play(w, { "ocean", "10", "dry" }); has(t, "Ocean: 3 purebred drones held", "hybrids"); has(t, "First bee: Ocean Princess", "hybrids")
-  t = play(world({ bees = { bee(P, "Ocean", { g = mix }) } }), { "ocean", "10" }); has(t, "only hybrids of Ocean", "only hybrids")
+  t = play(w, { "ocean", "10", "dry" }); has(t, "Ocean: you have 3 purebred drones", "hybrids"); has(t, "First bee: Ocean Princess", "hybrids")
+  t = play(world({ bees = { bee(P, "Ocean", { g = mix }) } }), { "ocean", "10" }); has(t, "you only have hybrids of Ocean", "only hybrids")
 end
 
 -- losses: stops at the limit, carries on when allowed more
 w = world({ bees = { bee(P, "Ocean", { g = ocean({ [13] = F .. "effectCreeper" }) }, 3), bee(D, "Ocean", { g = ocean() }, 4) }, deaths = { true, true, false } })
-t = play(w, { "ocean", "12" }); has(t, "already died", "losses"); check(w.deaths == 1 and count(w, P) == 2 and empty(w), "stops after one death")
-t = play(w, { "lose=2" }); has(t, "already died", "losses"); check(w.deaths == 2, "a second was allowed")
+t = play(w, { "ocean", "12" }); has(t, "is reached", "losses"); check(w.deaths == 1 and count(w, P) == 2 and empty(w), "stops after one death")
+t = play(w, { "lose=2" }); has(t, "is reached", "losses"); check(w.deaths == 2, "a second was allowed")
 t = play(w, { "lose=3" }); has(t, "Done:", "losses"); check(empty(w), "losses: empty")
 
 -- limits
-t = play(world({ bees = { bee(P, "Ocean", { g = ocean() }), bee(D, "Ocean", { g = ocean() }, 1) } }), { "ocean", "8" }); has(t, "keep=1", "the last drone is kept")
+t = play(world({ bees = { bee(P, "Ocean", { g = ocean() }), bee(D, "Ocean", { g = ocean() }, 1) } }), { "ocean", "8" }); has(t, "the last one is never used. To use one anyway, add keep=0", "the last drone is kept")
 w = world({ bees = stock(nil, {}), labware = 1 }); t = play(w, { "ocean", "40" }); has(t, "no Genetic Labware", "labware"); check(next(w.config) == nil, "labware: config cleared")
-t = play(world({ bees = stock(), barren = true }), { "ocean", "20" }); has(t, "No Ocean princess or queen left", "no princess came out")
+t = play(world({ bees = stock(), barren = true }), { "ocean", "20" }); has(t, "You have no Ocean princess or queen to breed", "no princess came out")
 t = play(world({ bees = stock(), automation = true }), { "ocean", "20" }); has(t, "Automation upgrade", "automation"); has(t, "fix those first", "automation")
 t = play(world({ bees = stock(nil, { bee(P, "Oceanic", { g = ocean({ [0] = "x" }) }) }) }), { "oce", "20" }); has(t, "which one? Ocean, Oceanic", "ambiguous")
 t = play(world({ bees = stock(), noAutoQueen = true }), { "ocean", "12" }); has(t, "Done:", "auto-queen off")
-t = play(world({ bees = stock(), stuck = 700 }), { "ocean", "8" }); has(t, "waiting for the night", "night bee"); has(t, "Done:", "night bee")
+t = play(world({ bees = stock(), stuck = 700 }), { "ocean", "8" }); has(t, "the queen hasn't started after a minute", "night bee"); has(t, "Done:", "night bee")
 t = play(world({ bees = stock(), stuck = 1e9 }), { "ocean", "8" }); has(t, "take her out by hand", "never starts")
 t = play(world({ bees = stock() }), {}); has(t, "usage:", "no arguments")
 
 -- queens: her mate must be the same species; a half-spent one isn't imprinted
 local q = { bee(Q, "Ocean", { g = ocean({ [13] = F .. "effectCreeper" }), mate = ocean() }) }
 w = world({ bees = q }); t = play(w, { "ocean", "12", "keep=0" }); has(t, "Imprinting Ocean Queen", "queen"); has(t, "Done:", "queen")
-t = play(world({ bees = { bee(Q, "Ocean", { g = ocean(), mate = ocean({ [0] = "x" }) }) } }), { "ocean", "8" }); has(t, "No Ocean princess or queen", "mixed queen")
-t = play(world({ bees = { bee(Q, "Ocean", { g = ocean({ [13] = F .. "effectCreeper" }), mate = ocean(), health = 3 }) } }), { "ocean", "8" }); has(t, "No Ocean princess or queen", "half-spent queen")
+t = play(world({ bees = { bee(Q, "Ocean", { g = ocean(), mate = ocean({ [0] = "x" }) }) } }), { "ocean", "8" }); has(t, "It can't start: there's no Ocean princess or queen", "mixed queen")
+t = play(world({ bees = { bee(Q, "Ocean", { g = ocean({ [13] = F .. "effectCreeper" }), mate = ocean(), health = 3 }) } }), { "ocean", "8" }); has(t, "It can't start: there's no Ocean princess or queen", "half-spent queen")
 
 -- Q stops cleanly and the run carries on
 w = world({ bees = stock() }); t = play(w, { "ocean", "40" }, { quitAt = 60 }); has(t, "Stopped with", "Q"); check(empty(w), "Q: machines are empty")
@@ -605,18 +609,18 @@ do
   local total, rounds = 0, 0
   for _ = 1, 25 do
     w = world({ bees = stock() }); t = play(w, { "ocean", "14", "sample" })
-    has(t, "Done: the Ocean species sample is held", "sampling"); check(speciesHeld(w) == 1, "one species sample"); check(empty(w), "sampling: machines are empty")
+    has(t, "Done: you have the Ocean species gene", "sampling"); check(speciesHeld(w) == 1, "one species sample"); check(empty(w), "sampling: machines are empty")
     check(count(w, D) >= 5, "sampling leaves the reserve: " .. count(w, D)); check(not w.files["beeloop.state"], "sampling: no state left")
     total = total + w.samples; if t:find("breeding more", 1, true) then rounds = rounds + 1 end
   end
   check(total / 25 > 7 and total / 25 < 22, "about 13 samples each: " .. total / 25); check(rounds >= 3, "some needed a second batch: " .. rounds)
-  t = play(w, { "ocean", "14", "sample" }); has(t, "already held", "sample held")
+  t = play(w, { "ocean", "14", "sample" }); has(t, "is there already", "sample held")
   if arg[1] == "-v" then w = world({ bees = stock() }); print(play(w, { "ocean", "14", "sample" })) end
 end
 w = world({ bees = stock(), noSpecies = true, blanks = 30 }); t = play(w, { "ocean", "12", "sample" }); has(t, "No Blank Gene Samples left", "blanks run out"); check(w.samples == 30 and empty(w), "used 30 blanks: " .. w.samples)
 w = world({ bees = stock(), noSpecies = true, blanks = 30 }); t = play(w, { "ocean", "12", "sample", "keep=6" }); check(count(w, D) >= 6, "keep=6"); lacksText(t, "Ten queens", "many batches aren't a lack of progress")
 -- no princess left: samples what there is, then stops at the reserve
-w = world({ bees = { bee(D, "Ocean", { g = ocean() }, 12) }, noSpecies = true }); t = play(w, { "ocean", "20", "sample" }); has(t, "Sampling the drones there are", "no princess"); check(count(w, D) == 5 and w.samples == 7, "down to 5: " .. count(w, D))
+w = world({ bees = { bee(D, "Ocean", { g = ocean() }, 12) }, noSpecies = true }); t = play(w, { "ocean", "20", "sample" }); has(t, "For now it samples the drones you have", "no princess"); check(count(w, D) == 5 and w.samples == 7, "down to 5: " .. count(w, D))
 t = play(world({ bees = stock(), noSampler = true }), { "ocean", "20", "sample" }); has(t, "doesn't touch a Genetic Sampler", "no Sampler")
 t = play(world({ bees = stock(), noSampler = true }), { "ocean", "12" }); has(t, "Done:", "breeding doesn't need a Sampler")
 t = play(world({ bees = stock(), blanks = 0 }), { "ocean", "20", "sample" }); has(t, "no Blank Gene Samples", "no blanks")
@@ -624,14 +628,14 @@ t = play(world({ bees = stock(), samplerOff = true }), { "ocean", "8", "sample" 
 t = play(world({ bees = stock() }), { "ocean", "5", "sample" }); has(t, "has to be above 5", "target too low")
 w = world({ bees = stock() }); t = play(w, { "ocean", "20", "sample", "dry" }); has(t, "1 in 13", "dry"); check(w.samples == 0 and w.lives == 0, "dry: nothing happened")
 w = world({ bees = { bee(P, "Ocean", { g = ocean() }), bee(D, "Ocean", { g = ocean() }, 14) }, noSpecies = true }); t = play(w, { "ocean", "14", "sample" }, { quitAt = 40 }); has(t, "Stopped with", "Q while sampling"); check(empty(w), "Q while sampling: empty")
-w.o.noSpecies = nil; t = play(w, {}); has(t, "Done: the Ocean species", "sampling carries on")
+w.o.noSpecies = nil; t = play(w, {}); has(t, "Done: you have the Ocean species", "sampling carries on")
 -- restarts at every moment: no drone or sample is lost, and it finishes
 local cut = 0
 for at = 1, 120, 1.5 do
   w = world({ bees = { bee(P, "Ocean", { g = ocean() }), bee(D, "Ocean", { g = ocean() }, 9) } })
   t = play(w, { "ocean", "9", "sample" }, { crashAt = at })
   if not t:find("Done:", 1, true) then cut = cut + 1; t = play(w, {}) end
-  check(t:find("Done: the Ocean species", 1, true) and empty(w), "restart while sampling at " .. at .. "\n" .. t:sub(-900))
+  check(t:find("Done: you have the Ocean species", 1, true) and empty(w), "restart while sampling at " .. at .. "\n" .. t:sub(-900))
   local n = 0; for _, s in ipairs(w.ME) do if s.name == "gendustry:GeneSample" then n = n + s.size end end
   check(n == w.samples and count(w, P) == 1, "restart while sampling at " .. at .. ": every sample is in ME: " .. n .. " of " .. w.samples)
 end
@@ -640,26 +644,26 @@ check(cut > 30, "the sampling restarts happened: " .. cut)
 -- a princess who can't be replaced is never risked, unless told to
 local HARM = { [13] = "extrabees.effect.ignition" }
 do
-  w = world({ bees = stock(HARM) }); t = play(w, { "ocean", "20" }, { safe = true }); has(t, "Allow it with risk", "last princess"); check(w.imprints == 0 and count(w, P) == 1, "last princess untouched")
+  w = world({ bees = stock(HARM) }); t = play(w, { "ocean", "20" }, { safe = true }); has(t, "To do it anyway", "last princess"); check(w.imprints == 0 and count(w, P) == 1, "last princess untouched")
   t = play(w, { "risk" }); has(t, "Done:", "risk allowed on resuming")
   w = world({ bees = stock(HARM) }); put(w, geneSample(0, OCEAN)); t = play(w, { "ocean", "20" }, { safe = true, craftAt = 300 }); has(t, "PAUSED: the last Ocean princess", "sample only"); has(t, "The Ocean template is there", "crafted"); has(t, "Done:", "carries on once crafted"); check(w.clock > 300 and w.imprints > 0, "waited for the template")
   w = world({ bees = stock(HARM) }); put(w, geneSample(0, OCEAN)); t = play(w, { "ocean", "20" }, { safe = true, quitAt = 100 }); has(t, "Stopped.", "Q while paused"); check(w.imprints == 0 and empty(w), "paused: nothing imprinted")
   t = play(w, {}, { craftAt = w.clock + 50 }); has(t, "PAUSED", "pauses again"); has(t, "Done:", "carries on later")
   w = world({ bees = stock(HARM, { bee(P, "Ocean", { g = ocean(HARM), ignoble = true }) }) }); t = play(w, { "ocean", "20" }, { safe = true }); has(t, "Done:", "replaceable by another princess")
-  w = world({ bees = stock(HARM, { bee(P, "Ocean", { g = ocean(HARM), ignoble = true }) }), deaths = { true } }); t = play(w, { "ocean", "20", "lose=5" }, { safe = true }); has(t, "Allow it with risk", "the second isn't risked"); check(w.deaths == 1 and count(w, P) == 1, "one died, one kept")
+  w = world({ bees = stock(HARM, { bee(P, "Ocean", { g = ocean(HARM), ignoble = true }) }), deaths = { true } }); t = play(w, { "ocean", "20", "lose=5" }, { safe = true }); has(t, "To do it anyway", "the second isn't risked"); check(w.deaths == 1 and count(w, P) == 1, "one died, one kept")
   -- a queen with a foreign mate isn't a spare
   NAMES["x.other"] = "Other"
   local foreign = ocean(HARM); foreign[0] = { "x.other", "x.other" }
-  w = world({ bees = stock(HARM, { bee(Q, "Ocean", { g = ocean(HARM), mate = foreign }) }) }); t = play(w, { "ocean", "20" }, { safe = true }); has(t, "Allow it with risk", "foreign mate"); check(w.imprints == 0, "foreign mate: no imprint")
+  w = world({ bees = stock(HARM, { bee(Q, "Ocean", { g = ocean(HARM), mate = foreign }) }) }); t = play(w, { "ocean", "20" }, { safe = true }); has(t, "To do it anyway", "foreign mate"); check(w.imprints == 0, "foreign mate: no imprint")
   -- sampling: the drones held come first, then nothing is risked
   w = world({ bees = { bee(P, "Ocean", { g = ocean(HARM) }), bee(D, "Ocean", { g = ocean(HARM) }, 12) }, noSpecies = true }); t = play(w, { "ocean", "20", "sample" })
-  has(t, "sampled first", "samples before risking"); has(t, "Allow it with risk", "then stops"); check(w.samples == 7 and w.imprints == 0 and count(w, P) == 1, "sampled 7, princess safe")
+  has(t, "sampled first", "samples before risking"); has(t, "To do it anyway", "then stops"); check(w.samples == 7 and w.imprints == 0 and count(w, P) == 1, "sampled 7, princess safe")
 end
 
 -- a species gene inside a template counts as held, and that template is never imprinted with
 do
   local full = { [0] = OCEAN }; for c, a in pairs(UTILITY) do full[c] = a end
-  w = world({ bees = stock() }); put(w, template(full)); t = play(w, { "ocean", "14", "sample" }); has(t, "species template is already held", "species template"); has(t, "1 species template held", "species template"); check(w.samples == 0, "nothing sampled")
+  w = world({ bees = stock() }); put(w, template(full)); t = play(w, { "ocean", "14", "sample" }); has(t, "species template is there already", "species template"); has(t, "1 species template held", "species template"); check(w.samples == 0, "nothing sampled")
   w = world({ bees = stock(HARM) }); put(w, template({ [0] = OCEAN })); t = play(w, { "ocean", "20" }, { safe = true }); has(t, "Done:", "replaceable by template")
   full[0] = "t.gold"; w = world({ bees = stock(HARM) }); put(w, template(full)); t = play(w, { "ocean", "12" }); has(t, "Done:", "the utility template is used, not the fuller species one")
   for _, s in ipairs(w.ME) do if GENES[s.tag] then check(GENES[s.tag].g[0][1] == OCEAN, "still an Ocean bee") end end
@@ -694,12 +698,12 @@ local function judge(z, what)
   for _, u in ipairs({ "t.iron", "t.gold", "t.rare" }) do check(heldOf(z, P, u) == 1, what .. ": the " .. u .. " princess lives") end
   check(heldOf(z, D, "t.gold") >= 5 and heldOf(z, D, "t.iron") >= 5, what .. ": reserves"); check(empty(z), what .. ": machines are empty")
 end
-t = play(zoo(), { "all", "12", "sample", "dry" }); has(t, "3 species to sample: Gold 60, Iron 9, Lead 8", "all dry"); has(t, "1 left alone", "all dry few"); has(t, "Rare 3", "all dry few"); has(t, "never the last of a species", "all dry")
+t = play(zoo(), { "all", "12", "sample", "dry" }); has(t, "3 species to sample: Gold 60, Iron 9, Lead 8", "all dry"); has(t, "1 left out", "all dry few"); has(t, "Rare 3", "all dry few"); has(t, "never the last of a species", "all dry")
 if arg[1] == "-v" then print(t) end
-for i = 1, 15 do local z = zoo({ asTemplate = i % 2 == 0 }); t = play(z, { "all", "12", "sample" }); has(t, "Finished:", "all"); has(t, "have a sample but no template yet", "all"); judge(z, "all " .. i); if i == 1 and arg[1] == "-v" then print(t) end end
+for i = 1, 15 do local z = zoo({ asTemplate = i % 2 == 0 }); t = play(z, { "all", "12", "sample" }); has(t, "Finished:", "all"); has(t, "Sampled, but not crafted into a template yet", "all"); judge(z, "all " .. i); if i == 1 and arg[1] == "-v" then print(t) end end
 has(play(zoo(), { "all", "12" }), "only works for sampling", "all without sample")
 do
-  local z = zoo({ noSpecies = true, blanks = 20 }); t = play(z, { "all", "12", "sample" }); has(t, "No Blank Gene Samples left", "all: blanks run out"); has(t, "20 drones sampled so far, 0 species samples", "all: count")
+  local z = zoo({ noSpecies = true, blanks = 20 }); t = play(z, { "all", "12", "sample" }); has(t, "No Blank Gene Samples left", "all: blanks run out"); has(t, "20 drones sampled so far, 0 species genes gained", "all: count")
   z.o.noSpecies = nil; put(z, { name = "gendustry:GeneSampleBlank", label = "Blank Gene Sample", size = 400 }); t = play(z, {}); has(t, "Finished:", "all carries on"); judge(z, "all carried on")
   z = zoo({ noSpecies = true, blanks = 70 }); t = play(z, { "all", "12", "sample" }, { quitAt = 60 }); has(t, "Stopped with", "all: Q"); check(empty(z), "all: Q leaves the machines empty")
 end
@@ -727,18 +731,53 @@ local function lab(o, bees)
 end
 local function make(o, bees, opts, ...) local z = lab(o, bees); return z, play(z, { "make", o and o.harm and "harm" or "ocean", "12", ... }, opts) end
 local z
-z, t = make(); has(t, "Done: the Ocean species sample is held", "make"); check(speciesHeld(z) == 1 and empty(z) and z.muts >= 1, "make: sampled, machines empty"); check(heldOf(z, P, "t.ruby") == 4 - z.muts and heldOf(z, D, "t.opal") == 6 - z.muts, "make: one pair a run")
+z, t = make(); has(t, "Done: you have the Ocean species gene", "make"); check(speciesHeld(z) == 1 and empty(z) and z.muts >= 1, "make: sampled, machines empty"); check(heldOf(z, P, "t.ruby") == 4 - z.muts and heldOf(z, D, "t.opal") == 6 - z.muts, "make: one pair a run")
 if arg[1] == "-v" then print(t) end
 z, t = make(nil, nil, nil, "dry"); has(t, "Made from: Ruby Princess + Opal Drone", "make dry"); check(z.muts == 0, "make dry: nothing made"); if arg[1] == "-v" then print(t) end
-for i = 1, 25 do z, t = make({ rival = i % 2 == 0 }, nil, nil, "tries=4"); check(t:find("Done: the Ocean", 1, true) or t:find("Mutatron runs used", 1, true) or t:find("No pair to make", 1, true) or t:find("already died", 1, true) or t:find("can't", 1, true), "make " .. i .. " ends well\n" .. t:sub(-700)); check(empty(z) and heldOf(z, P, "t.ruby") >= 1, "make " .. i .. ": a Ruby princess is left") end
+for i = 1, 25 do z, t = make({ rival = i % 2 == 0 }, nil, nil, "tries=4"); check(t:find("Done: you have the Ocean", 1, true) or t:find("Mutatron runs is reached", 1, true) or t:find("No pair to make", 1, true) or t:find("is reached", 1, true) or t:find("can't", 1, true), "make " .. i .. " ends well\n" .. t:sub(-700)); check(empty(z) and heldOf(z, P, "t.ruby") >= 1, "make " .. i .. ": a Ruby princess is left") end
 -- a pair that also gives something else
-z, t = make({ rival = true }, nil, nil, "dry"); has(t, "can also give Other thing", "rival")
+z, t = make({ rival = true }, nil, nil, "dry"); has(t, "CAREFUL: this pair gives Ocean only about 50% of the time, and otherwise Other thing", "rival"); has(t, "add hand to the command", "rival")
+z, t = make(nil, nil, nil, "dry"); lacksText(t, "CAREFUL", "a pair with one result")
+do
+  -- a wrong bee stands out, and doesn't stop the run
+  local wrong, limit = 0, 0
+  for i = 1, 30 do
+    z, t = make({ rival = true, degrade = 0 })
+    local n = select(2, t:gsub("WRONG BEE: the Mutatron gave Other Queen, not Ocean", ""))
+    check(n == heldOf(z, Q, "t.other"), "wrong bees: " .. n .. " said, " .. heldOf(z, Q, "t.other") .. " made")
+    if n > 0 and t:find("Done: you have the Ocean", 1, true) then wrong = wrong + 1 end
+    if n == 3 then limit = limit + 1; has(t, "To cross it yourself instead, type: beeloop hand", "three wrong bees") end
+  end
+  check(wrong > 0 and limit > 0, "wrong bees, then the right one: " .. wrong .. ", only wrong ones: " .. limit)
+  -- by hand: the pair is made ready, never goes into the Mutatron, and it goes on once she's there
+  local function her(queen) return queen and { bee(Q, "Ocean", { g = ocean(), mate = ocean() }) } or { bee(P, "Ocean", { g = ocean() }), bee(D, "Ocean", { g = ocean() }) } end
+  for i = 0, 12 do
+    z = lab({ rival = true, degrade = 0, deaths = { i % 3 == 1 } })
+    t = play(z, { "make", "ocean", "12", "hand" }, { hand = her(i % 2 == 1), crashAt = i > 0 and i * 30 or nil })
+    if i > 0 then t = t .. play(z, {}, { hand = her(i % 2 == 1) }) end
+    has(t, "BY HAND: Cross Ruby Princess + Opal Drone yourself. Then put a purebred Ocean princess and drone, or a queen,", "by hand " .. i); has(t, "Needs a thing.", "by hand " .. i); has(t, "It can also give Other thing", "by hand " .. i)
+    has(t, "Done: you have the Ocean species gene", "by hand " .. i); check(z.muts == 0 and empty(z), "by hand " .. i .. ": the Mutatron wasn't used"); check(heldOf(z, P, "t.ruby") >= 3, "by hand " .. i .. ": princesses kept")
+    if i == 0 and arg[1] == "-v" then print(t) end
+  end
+  -- the last princess isn't risked for it; a pair with one result goes to the Mutatron as always
+  z = lab({ rival = true }, { bee(P, "Ruby", { g = ruby }), bee(D, "Opal", { g = opal }, 6) }); put(z, geneSample(0, "t.ruby")); z.genes[geneSample(0, "t.ruby").tag] = "t.ruby"
+  t = play(z, { "make", "ocean", "12", "hand" }, { hand = her(), crafter = true }); check(z.muts == 0 and heldOf(z, P, "t.ruby") <= 1, "by hand, her last one")
+  z, t = make(nil, nil, nil, "hand"); lacksText(t, "BY HAND", "by hand, one result"); check(z.muts >= 1, "by hand, one result: the Mutatron")
+  -- restarted while the pair is out being crossed: it says again what to do
+  z = lab({ rival = true, degrade = 0 }, { bee(P, "Ruby", { g = ruby }, 2), bee(D, "Opal", { g = opal }, 2) })
+  t = play(z, { "make", "ocean", "12", "hand" }, { crashAt = z.clock + 400 })
+  for i = #z.ME, 1, -1 do if z.ME[i].name == P or z.ME[i].name == D then table.remove(z.ME, i) end end
+  t = play(z, {}, { hand = her() }); has(t, "BY HAND: Cross Ruby Princess + Opal Drone", "by hand, pair out"); has(t, "Queen 1 left", "by hand, pair out")
+  -- stopped while it waits, then the Mutatron after all
+  z = lab({ rival = true, degrade = 0 }); t = play(z, { "make", "ocean", "12", "hand" }, { quitAt = z.clock + 400 }); has(t, "It still waits for an Ocean princess and drone when you carry on", "by hand, stopped"); has(t, "type: beeloop nohand", "by hand, stopped")
+  t = play(z, { "nohand", "tries=9" }); check(z.muts >= 1 and empty(z), "nohand: the Mutatron\n" .. t:sub(-600))
+end
 -- the last princess is only used with her template held
 local one = function() return { bee(P, "Ruby", { g = ruby }), bee(D, "Opal", { g = opal }, 6) } end
-z, t = make(nil, one()); has(t, "it would use up the last Ruby princess", "last parent"); check(z.muts == 0 and heldOf(z, P, "t.ruby") == 1, "last parent kept")
+z, t = make(nil, one()); has(t, "it would use up your last Ruby princess", "last parent"); check(z.muts == 0 and heldOf(z, P, "t.ruby") == 1, "last parent kept")
 z = lab(nil, one()); put(z, template({ [0] = "t.ruby" })); t = play(z, { "make", "ocean", "12" }); check(z.muts >= 1, "last parent with a template is used")
 z = lab(nil, one()); put(z, geneSample(0, "t.ruby")); t = play(z, { "make", "ocean", "12" }, { quitAt = 60 }); has(t, "PAUSED: making Ocean uses up the last Ruby princess", "last parent, sample only"); has(t, "Stopped.", "last parent, Q"); check(z.muts == 0 and empty(z), "paused: nothing made")
-z, t = make(nil, { bee(P, "Ruby", { g = ruby }, 3), bee(D, "Opal", { g = opal }) }); has(t, "it would use up the last Opal drone", "last drone"); check(z.muts == 0, "last drone kept")
+z, t = make(nil, { bee(P, "Ruby", { g = ruby }, 3), bee(D, "Opal", { g = opal }) }); has(t, "it would use up your last Opal drone", "last drone"); check(z.muts == 0, "last drone kept")
 z, t = make(nil, { bee(P, "Ruby", { g = ruby, ignoble = true }, 3), bee(D, "Opal", { g = opal }, 5) }); has(t, "80% of those die", "ignoble parent"); check(z.muts == 0, "ignoble parent kept")
 -- the other way round, and hybrids never
 z, t = make(nil, { bee(P, "Opal", { g = opal }, 3), bee(D, "Ruby", { g = ruby }, 5) }); has(t, "Making Ocean: Opal Princess + Ruby Drone", "other way round")
@@ -748,14 +787,14 @@ for i = 1, 12 do
   local dies = i % 3 == 0
   z, t = make({ harm = true, deaths = dies and { true } or nil }, nil, nil, "lose=3"); check(z.imprints > 0, "harm " .. i .. ": imprinted"); check(empty(z), "harm: machines empty"); if dies then check(z.muts >= 2, "harm: made again after she died") end
 end
-z, t = make({ harm = true }, { bee(P, "Ruby", { g = ruby }, 2), bee(D, "Opal", { g = opal }, 6) }); has(t, "nor a pair that can be spared", "can't be made again"); check(heldOf(z, Q, "t.harm") == 1 and z.imprints == 0, "the new queen waits unharmed")
+z, t = make({ harm = true }, { bee(P, "Ruby", { g = ruby }, 2), bee(D, "Opal", { g = opal }, 6) }); has(t, "and no spare pair to make her again", "can't be made again"); check(heldOf(z, Q, "t.harm") == 1 and z.imprints == 0, "the new queen waits unharmed")
 -- with the genes of both parents held, samples will do, she's only a spare princess away, so it goes ahead
-z = lab({ harm = true, degrade = 0 }, { bee(P, "Ruby", { g = ruby }, 2), bee(D, "Opal", { g = opal }, 6) }); put(z, geneSample(0, "t.ruby")); put(z, geneSample(0, "t.opal")); t = play(z, { "make", "harm", "12" }); lacksText(t, "nor a pair that can be spared", "parents' genes held"); check(z.imprints > 0, "parents' genes held: imprinted")
+z = lab({ harm = true, degrade = 0 }, { bee(P, "Ruby", { g = ruby }, 2), bee(D, "Opal", { g = opal }, 6) }); put(z, geneSample(0, "t.ruby")); put(z, geneSample(0, "t.opal")); t = play(z, { "make", "harm", "12" }); lacksText(t, "and no spare pair to make her again", "parents' genes held"); check(z.imprints > 0, "parents' genes held: imprinted")
 -- a princess of the new species, but no drone for her: the Mutatron's queen brings drones
 z, t = make(nil, { bee(P, "Ocean", { g = ocean() }), bee(P, "Ruby", { g = ruby }, 4), bee(D, "Opal", { g = opal }, 6) }); has(t, "Making Ocean", "princess without drones"); check(z.lives >= 1, "princess without drones: goes on")
 -- trouble
 z, t = make({ noMutatron = true }); has(t, "doesn't touch a basic Mutatron", "no Mutatron"); z, t = make({ advanced = true }); has(t, "doesn't touch a basic Mutatron", "Advanced Mutatron")
-z, t = make({ tank = 3000 }); has(t, "Still not enough mutagen", "mutagen"); check(empty(z) and z.muts == 0, "no mutagen: nothing loaded")
+z, t = make({ tank = 3000 }); has(t, "still has only 3000 of the 5000 mB", "mutagen"); check(empty(z) and z.muts == 0, "no mutagen: nothing loaded")
 z, t = make({ mutOff = true }); has(t, "the Mutatron hasn't started", "unpowered"); z.o.mutOff = nil; t = play(z, {}); has(t, "Finishing the pair in the Mutatron", "carries on once powered"); check(empty(z), "carried on: empty")
 z, t = make({ refuses = true }); has(t, "didn't take the princess", "refused"); check(heldOf(z, P, "t.ruby") == 4 and not z.mut[1], "refused: she's safe")
 z, t = make(nil, { bee(D, "Opal", { g = opal }, 5) }); has(t, "no purebred Ruby princess", "no parents")
@@ -770,7 +809,7 @@ do
   for _, at in ipairs(moments) do
     local z = lab({ degrade = 0 }); t = play(z, { "make", "ocean", "8" }, { crashAt = at })
     if t:find("CRASH", 1, true) or not t:find("Done:", 1, true) then cuts = cuts + 1; t = play(z, {}) end
-    check((t:find("Done: the Ocean", 1, true) or t:find("runs used", 1, true)) and empty(z), "make, restart at " .. at .. "\n" .. t:sub(-900))
+    check((t:find("Done: you have the Ocean", 1, true) or t:find("runs is reached", 1, true)) and empty(z), "make, restart at " .. at .. "\n" .. t:sub(-900))
     lacksText(t, "hasn't finished", "make, restart at " .. at)
     check(heldOf(z, P, "t.ruby") == 4 - z.muts and heldOf(z, D, "t.opal") == 6 - z.muts, "make, restart at " .. at .. ": parents " .. heldOf(z, P, "t.ruby") .. " after " .. z.muts .. " runs")
   end
@@ -786,30 +825,30 @@ local function lost(o, bees, held) -- Ocean is lost; Ruby is the spare
   if held ~= false then put(z, held or full(OCEAN)) end
   return z
 end
-z = lost(); t = play(z, { "restore", "ocean", "12" }, { safe = true }); has(t, "Bringing back Ocean: imprinting Ruby Princess", "restore"); has(t, "Done: ", "restore"); check(heldOf(z, D, OCEAN) >= 12 and heldOf(z, P, OCEAN) == 1 and empty(z) and z.converted == 2, "restore: a princess and a drone turned")
+z = lost(); t = play(z, { "restore", "ocean", "12" }, { safe = true }); has(t, "so Ruby Princess is turned into Ocean with the Ocean template", "restore"); has(t, "Done: ", "restore"); check(heldOf(z, D, OCEAN) >= 12 and heldOf(z, P, OCEAN) == 1 and empty(z) and z.converted == 2, "restore: a princess and a drone turned")
 check(heldOf(z, P, "t.ruby") == 3 and heldOf(z, D, "t.ruby") == 2, "restore: one of each used"); if arg[1] == "-v" then print(t) end
 t = play(lost(), { "restore", "ocean", "12", "dry" }, { safe = true }); has(t, "a spare Ruby Princess, turned into Ocean (20% chance she dies", "restore dry"); if arg[1] == "-v" then print(t) end
 z = lost({ deaths = { true, true } }); t = play(z, { "restore", "ocean", "12" }, { safe = true }); has(t, "Done: ", "spares die, the third lives"); check(z.deaths == 2 and heldOf(z, P, "t.ruby") == 1, "two spares lost")
-z = lost({ deaths = { true, true, true, true } }); t = play(z, { "restore", "ocean", "12" }, { safe = true }); has(t, "no marked species has a princess to spare", "the last spare is kept"); check(heldOf(z, P, "t.ruby") == 1 and empty(z), "one Ruby princess kept")
-z = lost({ deaths = { true, true } }); t = play(z, { "restore", "ocean", "12", "spares=2" }, { safe = true }); has(t, "2 spare princesses were already used", "spares=2")
-z = lost({ cfg = "forestry.flowersVanilla=yes\nsky=yes\n" }); t = play(z, { "restore", "ocean", "12" }, { safe = true }); has(t, "no species is marked as spare", "none marked"); check(z.imprints == 0, "none marked: nothing done")
-z = lost(nil, nil, false); t = play(z, { "restore", "ocean", "12" }, { safe = true }); has(t, "no Ocean template is held", "no template"); check(z.imprints == 0, "no template: nothing done")
+z = lost({ deaths = { true, true, true, true } }); t = play(z, { "restore", "ocean", "12" }, { safe = true }); has(t, "Ruby has only its last one, which is kept", "the last spare is kept"); check(heldOf(z, P, "t.ruby") == 1 and empty(z), "one Ruby princess kept")
+z = lost({ deaths = { true, true } }); t = play(z, { "restore", "ocean", "12", "spares=2" }, { safe = true }); has(t, "the limit of 2 spare princesses is used up", "spares=2")
+z = lost({ cfg = "forestry.flowersVanilla=yes\nsky=yes\n" }); t = play(z, { "restore", "ocean", "12" }, { safe = true }); has(t, "you haven't said which species' princesses may be used up", "none marked"); check(z.imprints == 0, "none marked: nothing done")
+z = lost(nil, nil, false); t = play(z, { "restore", "ocean", "12" }, { safe = true }); has(t, "no Ocean sample or template to make one with", "no template"); check(z.imprints == 0, "no template: nothing done")
 z = lost(nil, nil, geneSample(0, OCEAN)); t = play(z, { "restore", "ocean", "12" }, { safe = true, craftAt = 200 }); has(t, "PAUSED: there's no Ocean princess left", "sample only"); has(t, "Done:", "sample only: carries on")
 -- a template with only the species gene: she keeps the spare's other genes
 z = lost(nil, nil, template({ [0] = OCEAN })); t = play(z, { "restore", "ocean", "12" }, { safe = true }); has(t, "Done: ", "bare template")
 -- drones still held: only a princess is turned; no marked drones: a plentiful species gives one
 z = lost(nil, { bee(P, "Ruby", { g = ruby }, 2), bee(D, "Ocean", { g = ocean() }, 3) }); t = play(z, { "restore", "ocean", "12" }, { safe = true }); has(t, "Done: ", "drones held"); check(z.converted == 1, "only a princess turned")
-z = lost(nil, { bee(P, "Ruby", { g = ruby }, 2), bee(D, "Opal", { g = opal }, 30), bee(D, "Other", { g = other }, 5) }); t = play(z, { "restore", "ocean", "12" }, { safe = true }); has(t, "imprinting Opal Drone", "plentiful drone"); check(heldOf(z, D, "t.opal") == 29, "one Opal drone")
-z = lost(nil, { bee(P, "Ruby", { g = ruby }, 2), bee(D, "Other", { g = other }, 5) }); t = play(z, { "restore", "ocean", "12" }, { safe = true }); has(t, "no drone to spare", "no drone to spare")
-z = lost(nil, { bee(P, "Ruby", { g = ruby }, 3), bee(D, "Ocean", { g = ocean() }, 45) }); t = play(z, { "restore", "ocean", "12" }, { safe = true }); has(t, "Done: one Ocean princess or queen and 45", "enough drones, no princess"); check(z.converted == 1 and heldOf(z, P, OCEAN) == 1 and z.lives == 0, "enough drones: only the princess is made")
+z = lost(nil, { bee(P, "Ruby", { g = ruby }, 2), bee(D, "Opal", { g = opal }, 30), bee(D, "Other", { g = other }, 5) }); t = play(z, { "restore", "ocean", "12" }, { safe = true }); has(t, "so Opal Drone is turned into Ocean", "plentiful drone"); check(heldOf(z, D, "t.opal") == 29, "one Opal drone")
+z = lost(nil, { bee(P, "Ruby", { g = ruby }, 2), bee(D, "Other", { g = other }, 5) }); t = play(z, { "restore", "ocean", "12" }, { safe = true }); has(t, "there's no drone to turn into one", "no drone to spare")
+z = lost(nil, { bee(P, "Ruby", { g = ruby }, 3), bee(D, "Ocean", { g = ocean() }, 45) }); t = play(z, { "restore", "ocean", "12" }, { safe = true }); has(t, "Done: you have an Ocean princess or queen and 45", "enough drones, no princess"); check(z.converted == 1 and heldOf(z, P, OCEAN) == 1 and z.lives == 0, "enough drones: only the princess is made")
 -- an ordinary run that loses its last princess carries on with a spare
-z = lost({ deaths = { true } }, { bee(P, "Ocean", { g = ocean(HARM) }), bee(D, "Ocean", { g = ocean() }, 3), bee(P, "Ruby", { g = ruby }, 3) }); t = play(z, { "ocean", "12" }, { safe = true }); has(t, "she died", "ordinary run"); has(t, "Bringing back Ocean", "ordinary run"); has(t, "Done: ", "ordinary run")
+z = lost({ deaths = { true } }, { bee(P, "Ocean", { g = ocean(HARM) }), bee(D, "Ocean", { g = ocean() }, 3), bee(P, "Ruby", { g = ruby }, 3) }); t = play(z, { "ocean", "12" }, { safe = true }); has(t, "she died", "ordinary run"); has(t, "is turned into Ocean", "ordinary run"); has(t, "Done: ", "ordinary run")
 -- the Mutatron's parents are brought back too
-z = lab({ cfg = MARK:gsub("t.ruby", "t.other"), degrade = 0 }, { bee(P, "Other", { g = other }, 5), bee(D, "Opal", { g = opal }, 6) }); put(z, full("t.ruby")); t = play(z, { "make", "ocean", "12", "lose=3" }); has(t, "Bringing back Ruby: imprinting Other Princess", "lost parent"); has(t, "Making Ocean: Ruby Princess + Opal Drone", "lost parent"); check(z.muts >= 1 and empty(z), "lost parent: crossed")
+z = lab({ cfg = MARK:gsub("t.ruby", "t.other"), degrade = 0 }, { bee(P, "Other", { g = other }, 5), bee(D, "Opal", { g = opal }, 6) }); put(z, full("t.ruby")); t = play(z, { "make", "ocean", "12", "lose=3" }); has(t, "so Other Princess is turned into Ruby with the Ruby template", "lost parent"); has(t, "Making Ocean: Ruby Princess + Opal Drone", "lost parent"); check(z.muts >= 1 and empty(z), "lost parent: crossed")
 z = lab({ cfg = MARK:gsub("t.ruby", "t.other") }, { bee(P, "Ruby", { g = ruby, ignoble = true }), bee(P, "Other", { g = other }, 5), bee(D, "Other", { g = other }, 5) }); put(z, full("t.ruby")); put(z, full("t.opal")); t = play(z, { "make", "ocean", "12" }, { crafter = true }); has(t, "Making Ocean", "ignoble parent and lost drone"); check(heldOf(z, P, "t.ruby") >= 1, "the ignoble one stays")
-z = lab({ cfg = MARK:gsub("t.ruby", "t.other") }, { bee(P, "Other", { g = other, ignoble = true }, 5), bee(D, "Opal", { g = opal }, 5) }); put(z, full("t.ruby")); t = play(z, { "make", "ocean", "12" }); has(t, "no marked species has a pristine princess to spare", "only ignoble spares"); check(z.imprints == 0, "ignoble spares aren't used for the Mutatron")
+z = lab({ cfg = MARK:gsub("t.ruby", "t.other") }, { bee(P, "Other", { g = other, ignoble = true }, 5), bee(D, "Opal", { g = opal }, 5) }); put(z, full("t.ruby")); t = play(z, { "make", "ocean", "12" }); has(t, "has only ignoble ones", "only ignoble spares"); check(z.imprints == 0, "ignoble spares aren't used for the Mutatron")
 -- last princess with a template, last drone without: he isn't used up
-z = lab(nil, { bee(P, "Ruby", { g = ruby }), bee(D, "Opal", { g = opal }) }); put(z, full("t.ruby")); t = play(z, { "make", "ocean", "12" }); has(t, "it would use up the last Opal drone", "last drone, princess with a template"); check(z.muts == 0, "last drone kept, princess with a template")
+z = lab(nil, { bee(P, "Ruby", { g = ruby }), bee(D, "Opal", { g = opal }) }); put(z, full("t.ruby")); t = play(z, { "make", "ocean", "12" }); has(t, "it would use up your last Opal drone", "last drone, princess with a template"); check(z.muts == 0, "last drone kept, princess with a template")
 -- marking
 z = lost({ cfg = "forestry.flowersVanilla=yes\nsky=yes\n" }); t = play(z, { "spare", "ruby,", "other", "thing" }, { safe = true }); has(t, "Ruby, Other thing", "marking"); has(z.files["beeloop.cfg"], "spare=t.ruby,t.other", "marking"); has(z.files["beeloop.cfg"], "flowersVanilla=yes", "marking keeps the flowers")
 t = play(z, { "setup" }, { safe = true, answers = { "1", "y" } }); has(z.files["beeloop.cfg"], "spare=t.ruby,t.other", "setup keeps the marks"); t = play(z, { "spare", "none" }, { safe = true }); has(t, "none. For example", "clearing")
@@ -847,26 +886,26 @@ local function goes(z, ...) return play(z, { "route", ... }, { safe = true, craf
 local clean = { { "Aa", "Bb", "Cc" }, { "Cc", "Dd", "Ee" }, { "Ee", "Bb", "Goal" } }
 z = road(nil, nil, clean); t = goes(z, "goal", "12", "dry"); has(t, " 1  make Cc: Aa princess + Bb drone", "route dry"); has(t, " 3  make Goal: Ee princess + Bb drone", "route dry"); has(t, "3 steps, 3 in the Mutatron", "route dry"); check(z.muts == 0, "route dry: nothing done"); if arg[1] == "-v" then print(t) end
 z = road(nil, nil, clean); t = goes(z, "goal", "12", "lose=9", "tries=9"); if arg[1] == "-v" then print(t) end
-has(t, "Route finished: the Goal gene is held", "route"); check(empty(z) and not z.files["beeloop.state"], "route: machines empty, state gone"); check(z.crafted and z.crafted >= 2, "route: templates crafted " .. tostring(z.crafted))
+has(t, "Route finished: you have the Goal gene", "route"); check(empty(z) and not z.files["beeloop.state"], "route: machines empty, state gone"); check(z.crafted and z.crafted >= 2, "route: templates crafted " .. tostring(z.crafted))
 -- with a spare princess of every parent there's nothing to craft
 z = road(nil, { bee(P, "Aa", { g = R.Aa }, 5), bee(P, "Dd", { g = R.Dd }, 5), bee(P, "Bb", { g = R.Bb }, 5), bee(D, "Bb", { g = R.Bb }, 12) }, clean); t = goes(z, "goal", "12", "dry"); has(t, "No templates to craft", "new species as drones"); has(t, "make Ee: Dd princess + Cc drone", "new species as drones")
 -- a pair with other results is shorter but worse than two clean steps only if it costs more
 t = goes(road(), "goal", "12", "dry"); has(t, "make Goal: Aa princess + Dd drone (can also give Xx or Yy)", "short but risky")
 -- a held species with one princess is sampled first
-z = road(nil, { bee(P, "Aa", { g = R.Aa }), bee(D, "Aa", { g = R.Aa }, 30), bee(D, "Bb", { g = R.Bb }, 12) }, { { "Aa", "Bb", "Goal" } }); t = goes(z, "goal", "12", "dry"); has(t, " 1  sample Aa (30 drones held)", "sample first"); has(t, "needs the Aa template", "sample first")
+z = road(nil, { bee(P, "Aa", { g = R.Aa }), bee(D, "Aa", { g = R.Aa }, 30), bee(D, "Bb", { g = R.Bb }, 12) }, { { "Aa", "Bb", "Goal" } }); t = goes(z, "goal", "12", "dry"); has(t, " 1  sample Aa (you have 30 drones)", "sample first"); has(t, "needs the Aa template", "sample first")
 t = goes(z, "goal", "12", "lose=9", "tries=9"); check(t:find("Route finished", 1, true) or t:find("no route", 1, true) or t:find("No pair", 1, true), "sample first ends well\n" .. t:sub(-500)); check(empty(z), "sample first: empty")
 -- two steps that can only give the right bee beat one that gives any of three
 t = goes(road(nil, nil, { { "Aa", "Bb", "Cc" }, { "Cc", "Dd", "Goal" }, { "Aa", "Dd", "Goal" }, { "Aa", "Dd", "Xx" }, { "Dd", "Aa", "Yy" } }), "goal", "12", "dry"); has(t, "make Goal: Cc princess + Dd drone", "clean beats risky")
 -- a last princess with a harmful effect can't be imprinted, so her species can't be bred up to sample it
-t = goes(road(nil, { bee(P, "Aa", { g = kind("r.Aa", "Aa", HARM) }), bee(D, "Aa", { g = R.Aa }, 2), bee(D, "Bb", { g = R.Bb }, 12) }, { { "Aa", "Bb", "Goal" } }), "goal", "12", "dry"); check(t:find("needs a pristine princess to spare", 1, true) and t:find("turned into: Bb (none left)", 1, true) and not t:find("sample Aa", 1, true), "a last harmful princess isn't bred for sampling\n" .. t:sub(-600))
+t = goes(road(nil, { bee(P, "Aa", { g = kind("r.Aa", "Aa", HARM) }), bee(D, "Aa", { g = R.Aa }, 2), bee(D, "Bb", { g = R.Bb }, 12) }, { { "Aa", "Bb", "Goal" } }), "goal", "12", "dry"); check(t:find("needs a spare pristine princess", 1, true) and t:find("turn into: Bb (none left)", 1, true) and not t:find("sample Aa", 1, true), "a last harmful princess isn't bred for sampling\n" .. t:sub(-600))
 -- two princesses and one drone are enough to start from, and so is a mated queen alone
-z = road(nil, { bee(P, "Aa", { g = R.Aa }, 2), bee(D, "Aa", { g = R.Aa }), bee(P, "Bb", { g = R.Bb }, 3) }, { { "Aa", "Bb", "Goal" } }); t = goes(z, "goal", "12", "lose=9", "tries=9"); has(t, " 1  sample Aa (1 drone held)", "one drone"); has(t, "make Goal: Bb princess + Aa drone", "one drone"); has(t, "Route finished", "one drone")
+z = road(nil, { bee(P, "Aa", { g = R.Aa }, 2), bee(D, "Aa", { g = R.Aa }), bee(P, "Bb", { g = R.Bb }, 3) }, { { "Aa", "Bb", "Goal" } }); t = goes(z, "goal", "12", "lose=9", "tries=9"); has(t, " 1  sample Aa (you have 1 drone)", "one drone"); has(t, "make Goal: Bb princess + Aa drone", "one drone"); has(t, "Route finished", "one drone")
 z = road(nil, { bee(Q, "Aa", { g = R.Aa, mate = R.Aa }), bee(P, "Bb", { g = R.Bb }, 3) }, { { "Aa", "Bb", "Goal" } }); t = goes(z, "goal", "12", "lose=9", "tries=9"); has(t, "Route finished", "a queen alone")
-t = goes(road(nil, { bee(P, "Aa", { g = R.Aa }, 4), bee(P, "Bb", { g = R.Bb }, 3) }, { { "Aa", "Bb", "Goal" } }), "goal", "12"); has(t, "Aa drones (only princesses are held)", "only princesses")
+t = goes(road(nil, { bee(P, "Aa", { g = R.Aa }, 4), bee(P, "Bb", { g = R.Bb }, 3) }, { { "Aa", "Bb", "Goal" } }), "goal", "12"); has(t, "Aa drones (you only have princesses)", "only princesses")
 -- no way there
 t = goes(road(nil, nil), "far", "12"); has(t, "no route to Far", "no route"); has(t, "Missing: Wild", "no route")
 t = goes(road(nil, { bee(P, "Aa", { g = R.Aa }), bee(D, "Aa", { g = R.Aa }, 2), bee(D, "Bb", { g = R.Bb }, 12) }, { { "Aa", "Bb", "Goal" } }), "goal", "12"); check(t:find("no route to Goal", 1, true) or t:find("sample Aa", 1, true), "a single princess")
-z = road({ cfg = "forestry.flowersVanilla=yes\nsky=yes\n" }, nil, clean); put(z, geneSample(0, "r.Goal")); t = goes(z, "goal", "12"); has(t, "already held", "goal held")
+z = road({ cfg = "forestry.flowersVanilla=yes\nsky=yes\n" }, nil, clean); put(z, geneSample(0, "r.Goal")); t = goes(z, "goal", "12"); has(t, "is there already", "goal held")
 t = goes(road({ noMutatron = true }, nil, clean), "goal", "12"); has(t, "doesn't touch a basic Mutatron", "route needs the Mutatron"); t = goes(road(), "goal"); has(t, "how many drones", "route without a number")
 -- many runs, deaths and all: never ends with a traceback, full machines or a lost last princess (the SAFETY alarms)
 do
@@ -896,24 +935,24 @@ do
   z = road({ degrade = 0 }, nil, { { "Aa", "Bb", "Goal" } }); t = goes(z, "goal", "12", "lose=9"); has(t, "and a pristine princess", "pristine goal"); check((z.converted or 0) == 0, "pristine goal: nobody turned")
   -- nobody to spare: it says so and still finishes; later, only the princess is made
   z = road({ degrade = 100, cfg = "forestry.flowersVanilla=yes\nsky=yes\n" }, nil, { { "Aa", "Bb", "Goal" } }); t = goes(z, "goal", "12", "lose=9", "tries=9")
-  has(t, "There's no pristine Goal princess, and no species is marked as spare", "no spare"); has(t, "but no pristine princess", "no spare")
-  t = goes(z, "goal", "12"); has(t, "already held", "still no spare")
+  has(t, "You have no pristine Goal princess, and you haven't said which species", "no spare"); has(t, "but no pristine princess", "no spare")
+  t = goes(z, "goal", "12"); has(t, "is there already", "still no spare")
   z.files["beeloop.cfg"] = z.files["beeloop.cfg"] .. "spare=r.Aa\n"; local muts = z.muts
   t = goes(z, "goal", "12", "dry"); has(t, "no pristine princess. A spare Aa Princess is turned into one", "only the princess, dry")
   t = goes(z, "goal", "12"); has(t, "Route finished", "only the princess"); check(z.muts == muts and heldOf(z, P, "r.Goal", true) == 1 and empty(z), "only the princess")
   -- a route stopped only by the lack of a spare names the princess it needs, and who could be marked
   for _, way in ipairs({ { "Cc", "Dd", "Ee" }, { "Dd", "Cc", "Ee" } }) do
     z = road(nil, { bee(P, "Cc", { g = R.Cc, ignoble = true }), bee(D, "Dd", { g = R.Dd }, 12), bee(P, "Xx", { g = R.Xx }, 2), bee(P, "Yy", { g = R.Yy }) }, { way, { "Ee", "Dd", "Goal" } }); put(z, full("r.Cc"))
-    t = goes(z, "goal", "12"); has(t, "needs a pristine princess to spare", "no spare for the route"); has(t, "turned into: Cc (ignoble)", "no spare for the route"); has(t, "Marked now: Aa. Held with a pristine princess to spare, but not marked: Xx.", "no spare for the route"); check(z.muts == 0, "no spare for the route")
+    t = goes(z, "goal", "12"); has(t, "needs a spare pristine princess", "no spare for the route"); has(t, "turn into: Cc (ignoble)", "no spare for the route"); has(t, "You have pristine princesses to spare of: Xx.", "no spare for the route"); check(z.muts == 0, "no spare for the route")
     t = play(z, { "spare", "aa,", "xx" }, { safe = true }); t = goes(z, "goal", "12", "dry"); has(t, "make Ee: Cc princess + Dd drone", "once Xx is marked")
   end
   -- the same for make, with spares that die, restarts and Q
   for i = 1, 24 do
     z = road({ degrade = 100, deaths = { i % 3 == 0, i % 4 == 0 } }, nil, { { "Aa", "Bb", "Goal" } })
     t = play(z, { "make", "goal", "10", "lose=9", "tries=9" }, { safe = true, crafter = true, crashAt = i % 2 == 0 and i * 30 or nil, quitAt = i % 2 == 1 and i * 30 or nil })
-    for _ = 1, 4 do if t:find("Done: the Goal", 1, true) then break end; t = play(z, {}, { safe = true, crafter = true }) end
-    check(empty(z), "make, ignoble, cut " .. i); check(not t:find("Done: the Goal", 1, true) or heldOf(z, P, "r.Goal", true) == 1, "make, ignoble, cut " .. i .. ": one pristine princess\n" .. t:sub(-900))
-    check(t:find("Done: the Goal", 1, true) or t:find("No pair", 1, true) or t:find("runs used", 1, true), "make, ignoble, cut " .. i .. " gets there\n" .. t:sub(-900))
+    for _ = 1, 4 do if t:find("Done: you have the Goal", 1, true) then break end; t = play(z, {}, { safe = true, crafter = true }) end
+    check(empty(z), "make, ignoble, cut " .. i); check(not t:find("Done: you have the Goal", 1, true) or heldOf(z, P, "r.Goal", true) == 1, "make, ignoble, cut " .. i .. ": one pristine princess\n" .. t:sub(-900))
+    check(t:find("Done: you have the Goal", 1, true) or t:find("No pair", 1, true) or t:find("runs is reached", 1, true), "make, ignoble, cut " .. i .. " gets there\n" .. t:sub(-900))
   end
 end
 -- restarts and Q at many moments
@@ -958,10 +997,10 @@ do
     z = road({ robot = true, blankTemplates = n }, { bee(P, "Aa", { g = R.Aa }, 2), bee(D, "Aa", { g = R.Aa }, 40), bee(P, "Bb", { g = R.Bb }, 2), bee(D, "Bb", { g = R.Bb }, 40) }, clean)
     return play(z, { "all", "12", "sample" }, { safe = true })
   end
-  t = sampled(nil); has(t, "Finished: 2 species samples gained", "sample all, robot"); has(t, "The Aa gene is held. The robot crafts the Aa template.", "sample all, robot")
+  t = sampled(nil); has(t, "Finished: 2 species genes gained", "sample all, robot"); has(t, "The Aa gene is held. The robot crafts the Aa template.", "sample all, robot")
   check(inTemplate(z, "r.Aa") and inTemplate(z, "r.Bb") and samplesOf(z, "r.Aa") == 1 and samplesOf(z, "r.Bb") == 1 and utilityHeld(z) == 1 and empty(z), "sample all, robot: both templates, samples kept, empty")
-  lacksText(t, "a sample but no template yet", "sample all, robot")
-  t = sampled(1); has(t, "Finished: 2 species samples gained", "sample all, one blank"); has(t, "1 species has a sample but no template yet", "sample all, one blank"); check(z.robotCrafts == 1 and empty(z), "sample all, one blank: one crafted")
+  lacksText(t, "not crafted into a template yet", "sample all, robot")
+  t = sampled(1); has(t, "Finished: 2 species genes gained", "sample all, one blank"); has(t, "Sampled, but not crafted into a template yet: ", "sample all, one blank"); check(z.robotCrafts == 1 and empty(z), "sample all, one blank: one crafted")
   -- the robot's interface has no Adapter: found out at the start, and crafted by hand
   z = road({ robot = true, noAdapter2 = true }, nil, clean); t = play(z, { "route", "goal", "12", "lose=9", "tries=9" }, { safe = true, crafter = true })
   has(t, "didn't stock a test labware", "no second Adapter"); has(t, "Route finished", "no second Adapter"); check(z.robotCrafts == 0 and z.crafted and empty(z), "no second Adapter: crafted by hand, empty")
@@ -1003,7 +1042,7 @@ end
 do
   KINDS["r.twin"] = kind("r.twin", "Aa")
   z = road(nil, { bee(D, "Aa", { g = R.Aa }, 30), bee(D, "Aa", { g = KINDS["r.twin"] }, 200) }, clean); t = play(z, { "r.twin", "20", "sample" }, { safe = true })
-  has(t, "Done: the Aa species sample", "by UID"); check(heldOf(z, D, "r.Aa") == 30 and heldOf(z, D, "r.twin") < 200, "by UID: only that species is sampled")
+  has(t, "Done: you have the Aa species gene", "by UID"); check(heldOf(z, D, "r.Aa") == 30 and heldOf(z, D, "r.twin") < 200, "by UID: only that species is sampled")
 end
 -- species that need something at the Mutatron: a block under it, or a date
 do

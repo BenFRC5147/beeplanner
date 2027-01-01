@@ -131,6 +131,7 @@ function act.filter(k, v) S.c[k] = v; relist() end
 function act.showBee(name)
   local c = S.c
   c.all, c.sample, c.q, c.name, S.view = true, nil, "", name, "checklist"
+  act.readSpares()
   relist()
 end
 
@@ -144,8 +145,8 @@ end
 -- The main loop runs the job: not here, inside a click
 function act.make()
   local goal, uid = act.goal()
-  if goal then S.m.job, S.m.title, S.view = { "route", uid, tostring(S.m.drones) }, "Working out the route to " .. goal .. ".", "breed"
-  else S.status = #S.targets == 0 and "Pick a target first." or "The gene of every target is held." end
+  if goal then S.m.job, S.m.title, S.view = { "route", uid, tostring(S.m.drones), S.m.hand and "hand" or nil }, "Working out the route to " .. goal .. ".", "breed"
+  else S.status = #S.targets == 0 and "Pick a target first." or "You have the gene of every target." end
 end
 -- sampling, from the Checklist: a species held without its gene, or all of those
 function act.canSample(name)
@@ -158,6 +159,48 @@ function act.sample(name)
 end
 function act.sampleAll() S.m.job, S.m.title, S.view = { "all", tostring(S.m.drones), "sample" }, "Working out what to sample.", "breed" end
 function act.carryOn() S.m.job, S.m.title, S.view = {}, "Carrying on with " .. S.m.left .. ".", "breed" end
+-- a button that lets a stopped run go on, or shows where to choose
+function act.fix(f)
+  if f.view then
+    act.setView(f.view)
+    S.status = 'Pick a species whose princesses may be used up, then press "Use as spare".'
+    return
+  end
+  S.m.job, S.m.title, S.view = f.job, "Going on: " .. f.label .. ".", "breed"
+end
+-- Species whose princesses beeloop may use up: the spare= line of its settings
+local function settings()
+  local f = io.open(HOME .. "/beeloop.cfg", "r")
+  if not f then return nil end
+  local lines, spare = {}, {}
+  for l in f:lines() do
+    local v = l:match("^spare=(.*)$")
+    if v then for uid in v:gmatch("[^,]+") do spare[#spare + 1] = uid end elseif l ~= "" then lines[#lines + 1] = l end
+  end
+  f:close()
+  return lines, spare
+end
+function act.readSpares()
+  local _, l = settings()
+  S.c.spare = {}
+  for _, uid in ipairs(l or {}) do S.c.spare[uid] = true end
+end
+function act.isSpare(name) local r = S.data.species[name]; return r and r.uid and S.c.spare and S.c.spare[r.uid] or false end
+function act.toggleSpare(name)
+  local uid = S.data.species[name].uid
+  if not uid then return end
+  local lines, l = settings()
+  if not lines then S.status = "First close beeplan with F10 and type: beeloop setup" return end
+  local on = true
+  for i = #l, 1, -1 do if l[i] == uid then table.remove(l, i); on = false end end
+  if on then l[#l + 1] = uid end
+  if #l > 0 then lines[#lines + 1] = "spare=" .. table.concat(l, ",") end
+  local f = io.open(HOME .. "/beeloop.cfg", "w")
+  if not f then S.status = "can't write " .. HOME .. "/beeloop.cfg" return end
+  f:write(table.concat(lines, "\n"), "\n"); f:close()
+  act.readSpares()
+  S.status = on and name .. " may be used as spares, never the last one." .. (S.m.left and " Now press Carry on in Breeding." or "") or name .. " princesses are no longer used as spares."
+end
 function act.answer(yes) S.m.answer = yes end
 function act.ready() S.m.go = true end
 function act.stopBreeding() S.m.stop = true end
@@ -166,12 +209,12 @@ function act.planBee(name) S.view = "plan"; act.addTarget(name) end
 -- works out what the open view shows, if that's not done yet
 local function prepare()
   if S.view == "biomes" and not S.b.rows then act.climate(S.b.t, S.b.h) end
-  if S.view == "checklist" and not S.c.list then relist() end
+  if S.view == "checklist" then act.readSpares(); if not S.c.list then relist() end end
   if S.view == "breed" then S.m.left = Breed.unfinished(HOME) end
 end
 function act.setView(v)
   if S.m.on then -- its data is put away, to leave the memory to beeloop
-    if v ~= "breed" then S.status = "The other views come back when the breeding is over or stopped." end
+    if v ~= "breed" then S.status = "The other views come back once breeding is over, or stopped with Q." end
     return
   end
   S.view, S.status, S.query, S.sug = v, "", "", {}
@@ -259,7 +302,7 @@ local function rescan(full)
 end
 
 ---------------------------------------------------------------- keys
-local KEY = { back = 14, tab = 15, enter = 28, up = 200, down = 208, left = 203, right = 205, pgup = 201, pgdn = 209, delete = 211, esc = 1,
+local KEY = { back = 14, tab = 15, enter = 28, up = 200, down = 208, left = 203, right = 205, pgup = 201, pgdn = 209, delete = 211,
   f5 = 63, f6 = 64, f7 = 65, f8 = 66, f10 = 68 }
 
 -- the key's character, when it types one
@@ -272,8 +315,7 @@ function onKeyIn.plan(ch, code)
     elseif S.query ~= "" then S.status = "no bee called " .. S.query; S.query = "" end
   elseif code == KEY.back then
     if S.query ~= "" then S.query = unicode.sub(S.query, 1, -2); suggest() end
-  elseif code == KEY.esc then S.query, S.sug = "", {}
-  elseif code == KEY.delete then if #S.targets > 0 then act.removeTarget(#S.targets) end
+  elseif code == KEY.delete then if S.query ~= "" then S.query, S.sug = "", {} elseif #S.targets > 0 then act.removeTarget(#S.targets) end
   elseif code == KEY.up or code == KEY.down then
     local dir = code == KEY.up and -1 or 1
     if #S.sug > 0 then S.sugSel = (S.sugSel - 1 + dir) % #S.sug + 1 else act.select(S.sel + dir) end
@@ -289,7 +331,7 @@ end
 function onKeyIn.biomes(ch, code)
   local by = ({ [KEY.up] = -1, [KEY.down] = 1, [KEY.pgup] = -20, [KEY.pgdn] = 20 })[code]
   if by then S.b.scroll = S.b.scroll + by -- the view keeps it in range
-  elseif code == KEY.esc then act.climate(nil, nil)
+  elseif code == KEY.delete or code == KEY.back then act.climate(nil, nil)
   elseif typed(ch) == "@" then act.setView("plan"); S.query = "@"; suggest() -- another climate search
   elseif typed(ch) then S.status = "Click a temperature and a humidity; type names in Plan or Checklist." end
 end
@@ -302,24 +344,25 @@ function onKeyIn.checklist(ch, code)
   if by then act.pickBee(c.sel + by)
   elseif code == KEY.enter then if c.name then act.planBee(c.name) end
   elseif code == KEY.back then if c.q ~= "" then act.filter("q", unicode.sub(c.q, 1, -2)) end
-  elseif code == KEY.esc then act.filter("q", "")
+  elseif code == KEY.delete then act.filter("q", "")
   elseif typed(ch) and typed(ch):match("[%w %-()']") then act.filter("q", c.q .. typed(ch)) end -- only what names contain
 end
 
-function onKeyIn.breed(_, code)
+-- Esc can't be used: Minecraft closes the screen with it, and the computer never hears of it
+function onKeyIn.breed(ch, code)
   local m = S.m
   local by = ({ [KEY.up] = 1, [KEY.down] = -1, [KEY.pgup] = 20, [KEY.pgdn] = -20 })[code]
   if by then m.scroll = math.max(0, m.scroll + by)
   elseif code == KEY.enter then
     if m.on then if m.phase == "ask" then m.answer = true elseif m.ready then m.go = true end
     elseif m.left then act.carryOn() else act.make() end
-  elseif code == KEY.esc and m.on then if m.phase == "ask" then m.answer = false else m.stop = true end end
+  elseif (ch == 113 or ch == 81) and m.on then if m.phase == "ask" then m.answer = false else m.stop = true end end
 end
 
 local function onKey(ch, code)
   if S.m.on then -- only what the Breeding view does
     S.status = ""
-    if code == KEY.f10 then S.m.stop, S.m.leave = true, true; S.status = "Closing beeplan as soon as the machines are done with this bee."
+    if code == KEY.f10 then S.m.stop, S.m.leave = true, true; S.status = "Closing beeplan as soon as the machines are done with the current bee."
     elseif code == KEY.tab then act.setView("plan")
     else onKeyIn.breed(ch, code) end
     return

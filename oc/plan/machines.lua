@@ -34,6 +34,11 @@ local function say(...)
   print(s)
   if logFile then logFile:write(s, "\n"); logFile:flush() end
 end
+-- a line that must stand out: yellow on the command line. beeplan colors it by how it starts
+local function warn(s)
+  print(BEEPLAN_HOST and s or "\27[33m" .. s .. "\27[0m")
+  if logFile then logFile:write(s, "\n"); logFile:flush() end
+end
 -- one move of one item: on the screen too, unless M.quiet
 local function detail(s)
   if not M.quiet then return say(s) end
@@ -45,7 +50,7 @@ local function ask(q)
   local a = io.read()
   local yes = type(a) == "string" and a:lower():sub(1, 1) == "y"
   if logFile then logFile:write(q, yes and " yes\n" or " no\n"); logFile:flush() end
-  if not yes then stop("stopped: you said no") end
+  if not yes then stop("you said no, so nothing was started") end
 end
 -- waits until fn() gives something, for at most `limit` seconds
 local function wait(limit, fn, note)
@@ -205,7 +210,7 @@ local function look(opts)
       h.me = h.tp == tp and me or pair(h, true)
       if h.me then M.crafter = h
       else
-        say("[note] the ME Interface by the robot's transposer didn't stock a test labware, so templates are crafted by hand. Give that interface")
+        say("[note] the ME Interface by the robot's transposer didn't stock a test labware, so you craft templates by hand. Give that interface")
         say("       an Adapter of its own, or check it has an ME channel and is on the bees' ME network")
       end
     elseif s.gtransposer or s.robot then
@@ -214,7 +219,7 @@ local function look(opts)
   end
   local seen = false
   for _, h in ipairs(all) do seen = seen or h.side.gtransposer or h.side.robot end
-  if not seen then say("[note] no Genetic Transposer and robot found, so you craft species templates by hand (optional: see the robot in BEEPLAN.md)") end
+  if not seen then say("[note] no Genetic Transposer and robot found, so you craft species templates by hand. That's fine: the robot is optional") end
   if M.crafter then
     local h = M.crafter
     say("       the robot crafts templates: Genetic Transposer on side " .. h.side.gtransposer .. ", robot on side " .. h.side.robot .. (h.tp == tp and " of the same transposer" or " of transposer " .. h.tp.address:sub(1, 8)))
@@ -227,7 +232,7 @@ local function look(opts)
     line(side.apiary, side.apiary and "transposer touches the Industrial Apiary" or "the transposer doesn't touch an Industrial Apiary")
     if opts and opts.sampler then line(side.sampler, side.sampler and "transposer touches the Sampler" or "the transposer doesn't touch a Genetic Sampler") end
     if opts and opts.mutatron then
-      line(side.mutatron, side.mutatron and "transposer touches the Mutatron" or "the transposer doesn't touch a basic Mutatron (the Advanced one can't be automated)")
+      line(side.mutatron, side.mutatron and "transposer touches the Mutatron" or "the transposer doesn't touch a basic Mutatron (the Advanced one won't work with this setup)")
       local mb = side.mutatron and mutagen()
       if mb then say(("       mutagen in the Mutatron: %d mB; each run takes %d"):format(mb, MUTAGEN)) end
     end
@@ -260,8 +265,8 @@ local function look(opts)
     all = table.concat(ups, ", ")
     M.night = all:find("Night", 1, true) ~= nil
     say("       apiary upgrades: " .. (#ups > 0 and all or "none"))
-    for _, u in ipairs({ "Plains", "Seal" }) do line(all:find(u, 1, true), "apiary " .. u .. " upgrade") end
-    line(M.night or all:find("Light", 1, true), M.night and "apiary Night upgrade" or "apiary Light or Night upgrade")
+    for _, u in ipairs({ "Plains", "Seal" }) do local has = all:find(u, 1, true); line(has, has and "apiary " .. u .. " upgrade" or "the apiary has no " .. u .. " upgrade") end
+    local light = all:find("Light", 1, true); line(M.night or light, M.night and "apiary Night upgrade" or light and "apiary Light upgrade (night-only bees need a Night upgrade instead)" or "the apiary has no Night upgrade")
     if all:find("Automation", 1, true) then line(false, "take out the Automation upgrade: it keeps the bees inside") end
     if loose then if rest > 0 then say("       in the apiary: " .. rest .. " slots of bees or products") end
     else line(rest == 0, rest == 0 and "apiary has no bees or products in it" or ("apiary isn't empty (" .. rest .. " slots): clear it")) end
@@ -296,7 +301,7 @@ local function look(opts)
       end
     end
     if M.crafter then say(blanks > 0 and "[ok]   " .. blanks .. " blank Genetic Templates for the robot" or "[note] no blank Genetic Templates in the bees' ME system: the robot needs them to craft templates, or you craft them") end
-    if species > 0 then say("       " .. species .. " species template" .. (species == 1 and "" or "s") .. " held: never imprinted with") end
+    if species > 0 then say("       " .. species .. " species template" .. (species == 1 and "" or "s") .. " held, only used to replace a lost species") end
     line(good, good and (good == inside and "utility template in the Imprinter or being copied" or "utility template in the bees' ME system") or "no utility template in the bees' ME system")
     M.template = good
   end
@@ -348,7 +353,7 @@ local function stock(st, h)
       if same(tp.getStackInSlot(side.interface, s), st) then return s end
     end
   end)
-  if not at then stop("the interface didn't stock it within 15 s") end
+  if not at then stop("the ME Interface didn't stock the " .. tostring(st.label) .. " within 15 s: has it a channel, and is it on the bees' ME network?") end
   detail("  interface stocked it in slot " .. at)
   return at
 end
@@ -376,6 +381,6 @@ local function store(from, slot, h)
 end
 
 for k, v in pairs({
-  DRONE = DRONE, PRINCESS = PRINCESS, QUEEN = QUEEN, LABWARE = LABWARE, TEMPLATE = TEMPLATE, IMP = IMP, API = API, GT = GT, ROB = ROB, SAM = SAM, MUT = MUT, MUTAGEN = MUTAGEN, mutagen = mutagen, SAMPLE = SAMPLE, BLANK = BLANK, WANT = WANT, say = say, stop = stop, ask = ask, wait = wait, nbtOf = nbtOf, genome = genome, same = same, utility = utility, inME = inME, look = look, stock = stock, fetch = fetch, store = store, clearConfig = clearConfig,
+  DRONE = DRONE, PRINCESS = PRINCESS, QUEEN = QUEEN, LABWARE = LABWARE, TEMPLATE = TEMPLATE, IMP = IMP, API = API, GT = GT, ROB = ROB, SAM = SAM, MUT = MUT, MUTAGEN = MUTAGEN, mutagen = mutagen, SAMPLE = SAMPLE, BLANK = BLANK, WANT = WANT, say = say, warn = warn, stop = stop, ask = ask, wait = wait, nbtOf = nbtOf, genome = genome, same = same, utility = utility, inME = inME, look = look, stock = stock, fetch = fetch, store = store, clearConfig = clearConfig,
 }) do M[k] = v end
 return M

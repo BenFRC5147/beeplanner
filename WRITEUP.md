@@ -102,7 +102,8 @@ ME autocrafting can't make species templates (its patterns are tied to exact ite
 | F5 / F6 | Rereads stock and genes / everything. |
 | F7 | Make the selected target (opens the Breeding view). |
 | F8 | Checklist: sample the selected bee. |
-| Esc | Stops a run after the current bee, or cancels. |
+| Del | Clears what you typed, or the last target. |
+| Q | Stops a run after the current bee, or cancels. |
 | F10 | Quits (a run stops after the current bee). |
 
 Chat, with glasses: `!bee`, `!bee next`, `!bee back`, `!bee <bee>`, `!bee route`, `!bee clear`, `!bee climate 95F 90%`, `!bee stop`, `!bee help`.
@@ -126,7 +127,7 @@ Chat, with glasses: `!bee`, `!bee next`, `!bee back`, `!bee <bee>`, `!bee route`
 | `beeloop route <bee> 20` | Makes every species on the way to one, step by step. |
 | `beeloop restore <bee> 20` | Brings a lost species back by imprinting its template on a spare princess. |
 | `beeloop template <bee>, <bee>` | The robot crafts those species templates. `all` does every sample without one. |
-| `beeloop spare <bee>, <bee>` | Which species' princesses may be turned into others. Replaces the whole list; `none` clears it. |
+| `beeloop spare <bee>, <bee>` | Which species' princesses may be turned into others. Replaces the whole list; `none` clears it. Or press **Use as spare** in the Checklist. |
 | `beeloop setup` | Asks again about flowers, sky and night. |
 | `beeloop` | Carries on an unfinished run. |
 
@@ -139,6 +140,7 @@ Chat, with glasses: `!bee`, `!bee next`, `!bee back`, `!bee <bee>`, `!bee route`
 | `keep=N` | 1, or 5 when sampling | How many purebred drones of the species are always left, never sampled or crossed. |
 | `tries=N` | 3 | How many times a step may run the Mutatron. A new line can be lost before its gene is sampled, and then the pair is crossed again. |
 | `spares=N` | 5 | How many spare princesses a run may turn into another species (with that species' template), for example to replace a lost one. Which species count as spares is set with `beeloop spare`. |
+| `hand` | off | For pairs that can give several bees, the Mutatron picks at random. With `hand` it imprints a pair and lets you cross it in an apiary or an Advanced Mutatron. `nohand` switches back. |
 | `risk` | off | Allows imprinting a species' **last** princess, which is normally refused unless its template is held. `lose=` still limits the deaths. |
 
 ## How it works, briefly

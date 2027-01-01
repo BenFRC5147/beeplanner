@@ -1,16 +1,10 @@
 # Posting this in Discord
-Post the files in order, one message each. Attach the picture to the message named here.
+Both posts fit in one message each with Nitro (4,000 characters).
 
-| Message | Attach |
-|---|---|
-| 01_intro.md | |
-| 02_setup.md | img/setup_machines.png |
-| 03_template.md | |
-| 04_robot.md | img/setup_robot.png |
-| 05_commands.md to 09_tried.md | |
+**1. The main post:** paste `post.md` as one message, and attach, in this order:
+1. `img/photo_machines.png`
+2. `img/photo_robot.png`
 
-Each file is under Discord's 2,000-character limit.
-The pictures are drawn by `node tools/diagrams.mjs`.
+**2. The build guide (optional):** paste `build.md` as one message, and attach the same two pictures in the same order.
 
-## The build guide
-A second post, in `build/`: post `01_machines.md` with `img/setup_machines.png`, then `02_robot.md` with `img/setup_robot.png`.
+The text calls them the "first picture" and "second picture", so keep that order. The pictures are labeled by `node tools/annotate.mjs` from the screenshots in `img/src/`.

@@ -1,5 +1,5 @@
 # Building the bee machines
-This is my build, block for block, as a reference (the picture). Power, pipes and decoration are left out. Every block in the picture is needed; where things sit around the Transposer doesn't matter, only what touches what.
+This is my build, block for block (first picture). Power, pipes and decoration are left out. Every block listed is needed; where things sit around the Transposer doesn't matter, only what touches what.
 
 **Layer 1 (bottom)**
 - **Mutatron** (basic), directly under the Transposer. Pipe power and mutagen into it from the side.
@@ -17,3 +17,13 @@ This is my build, block for block, as a reference (the picture). Power, pipes an
 - The **screen**, 3 wide and 2 high, with a keyboard.
 
 When it's built, run `beecheck`. It names every machine it finds and the side it's on, and prints `[FIX]` for anything missing.
+
+## Optional: the robot that crafts templates
+A second **Transposer**, cabled to the computer, touching (second picture):
+- the **robot**, on top of it or underneath. The robot's left and right sides don't reach its inventory;
+- a powered **Genetic Transposer**;
+- a second **ME Interface** on the bee network, with an **Adapter** touching it and an ME channel.
+
+Then a **Charger** touching the robot, with a redstone signal (a lever on it is enough).
+
+When it's built, `beecheck` should print "the robot crafts templates: …".

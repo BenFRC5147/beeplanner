@@ -125,12 +125,12 @@ end
 local function has(t, s, what) check(t:find(s, 1, true), what .. " says " .. s .. "\n" .. t) end
 
 local t, diff = run({})
-has(t, "Ready. Next", "look"); check(diff == 0, "look moves nothing"); has(t, "1 species template held: never imprinted with", "look")
+has(t, "Ready for beeplan and beeloop", "look"); check(diff == 0, "look moves nothing"); has(t, "1 species template held, only used to replace a lost species", "look")
 if arg[1] == "-v" then print(t) end
 t = run({}, { noTemplate = true, dirty = true }); has(t, "no utility template", "no template"); has(t, "apiary isn't empty", "dirty"); has(t, "2 to fix", "dirty")
 t, diff = run({ "fetch", "ocean" }); has(t, "PASSED", "fetch"); check(diff == 0, "fetch puts it back")
 t, diff = run({ "fetch", "ocean" }, { no = true }); has(t, "you said no", "declined"); check(diff == 0, "no moves nothing")
-t, diff = run({ "fetch", "ocean" }, { noStock = true }); has(t, "didn't stock it", "no stock"); check(diff == 0, "no stock moves nothing")
+t, diff = run({ "fetch", "ocean" }, { noStock = true }); has(t, "didn't stock the Ocean Princess", "no stock"); check(diff == 0, "no stock moves nothing")
 t = run({ "fetch", "nosuch" }); has(t, "no bee starting with", "unknown bee")
 t = run({ "run" }); has(t, "usage:", "no bee named")
 local imp, api

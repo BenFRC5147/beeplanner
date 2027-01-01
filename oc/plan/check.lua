@@ -110,7 +110,7 @@ local ok, e = xpcall(function()
   local bad = M.look()
   tp, side = M.tp, M.side
   if mode == "look" then
-    say(bad == 0 and "Ready. Next: beecheck fetch <bee>" or bad .. " to fix before a run.")
+    say(bad == 0 and "Ready for beeplan and beeloop. (To test moving one bee there and back: beecheck fetch <bee>)" or bad .. " to fix before a run.")
   elseif mode == "fetch" then
     if not (M.me and M.db and tp and side.interface) then stop("fix the interface, database and transposer first") end
     checkFetch()

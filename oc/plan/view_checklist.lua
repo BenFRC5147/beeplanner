@@ -33,7 +33,7 @@ local function drawList(S, act)
   local c, d = S.c, S.data
   local list = c.list
   put(2, 5, ("%d of %d species %s have a sample or template, %d to go"):format(c.sampled, c.total, c.all and "in the pack" or "you hold", c.total - c.sampled), K.acc)
-  if #list == 0 then put(2, TOP, c.q == "" and "No species match." or ("No species match \"" .. c.q .. "\". Backspace deletes it."), K.dim) return end
+  if #list == 0 then put(2, TOP, c.q == "" and "No species match." or ("No species match \"" .. c.q .. "\". Del clears it."), K.dim) return end
   local first = math.floor((c.sel - 1) / PER) * PER
   if #list > PER then
     local t = ("page %d of %d "):format(first / PER + 1, math.ceil(#list / PER))
@@ -69,6 +69,10 @@ local function drawDetail(S, act)
   local r = d.species[name]
   local wide = W >= 120
   local x = cv.button(2, DT - 1, wide and "Plan a route to " .. name or "Plan a route", true, function() act.planBee(name) end)
+  if r.uid and r.princesses > 0 or act.isSpare(name) then
+    local on = act.isSpare(name)
+    x = cv.button(x, DT - 1, on and (wide and "Stop using as spare" or "Unmark spare") or "Use as spare", on, function() act.toggleSpare(name) end)
+  end
   if act.canSample(name) then x = cv.button(x, DT - 1, wide and "Sample " .. name or "Sample it", true, function() act.sample(name) end) end
   x = cv.button(x, DT - 1, "Sample every missing one", true, act.sampleAll)
   if wide then put(x + 1, DT - 1, "✓ gene held   ✗ not held", K.dim, K.bar) end
@@ -76,7 +80,7 @@ local function drawDetail(S, act)
   local function add(text, col) for _, l in ipairs(cv.wrap(text, W - 3)) do L[#L + 1] = { l, col } end end
   local function n(v, one) return v .. " " .. one .. (v == 1 and "" or "s") end
   add(("%s: %s, %s, %s. %s"):format(name, r.princesses == 1 and "1 princess" or (r.princesses .. " princesses"), n(r.drones, "drone"),
-    Data.gene(r) or "no species sample or template",
+    (Data.gene(r) or "no species sample or template") .. (act.isSpare(name) and ", princesses may be used as spares" or ""),
     c.recipes == 0 and "No mutation makes it." or ("Made by " .. n(c.recipes, "mutation") .. ".")), K.hi)
   T.pageLines(name, "a new " .. name .. " princess", c.pages, add, K)
   for k = 1, math.min(#L, H - DT) do put(2, DT + k - 1, L[k][1], L[k][2] or K.fg) end

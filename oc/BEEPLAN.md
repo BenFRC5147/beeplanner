@@ -74,7 +74,7 @@ Each species has ✓ if you hold its species gene, as a sample or in a template,
 included) and drones you hold.
 - **Show:** the bees you hold, or all species.
 - **Sample:** any, only those missing one, or only those held.
-- **Type** to narrow the list by name; Esc clears it.
+- **Type** to narrow the list by name; Del clears it.
 - **Select** a bee with the arrows or a click to see its biome pages below. Enter, or the button,
   plans a route to it.
 
@@ -87,15 +87,20 @@ the Light one. Where the sun never sets, use the Night Upgrade: day bees work wi
 Without it, `beeloop` imprints these bees first, at the usual risk. If night does fall there, say so in `beeloop setup` and it waits instead.
 The computer can't swap upgrades itself: the apiary lets them be put in but not taken out. Tried in game with a Moon queen; day bees with it are from the mods' code only.
 
+**Spares:** **Use as spare** lets `beeloop` use up that species' princesses to replace a lost one (see "Bringing a lost species back"). The last one is
+always kept. It changes the same list as `beeloop spare`, but adds or removes one species at a time.
+
 ### Breeding view
 Makes a target with the machines, by running `beeloop` (below) inside beeplan. It needs `beeloop.lua` in `/home` beside `beeplan.lua`, from the
-same version, and `beeloop setup` and `beeloop spare` done once on the command line.
+same version, and `beeloop setup` done once on the command line.
 1. In Plan, pick a target and press **Make** (or F7). With several targets it's the first whose species gene isn't held.
 2. It checks the machines and shows the Mutatron route, which can differ from Plan's route for apiaries, and the templates you'll have to craft.
    Nothing moves until you press **Start**.
-3. While it runs you see the step, drones, samples and losses. **Stop** (or Esc) ends it after the current bee; F10 does that and closes beeplan.
+3. While it runs you see the step, drones, samples and losses. **Stop** (or Q) ends it after the current bee; F10 does that and closes beeplan.
 4. When it needs a template it says so on the screen, the glasses and in chat, and goes on once the template is in the bees' ME system.
 
+- **When it stops for a limit**, such as princesses lost, a button under **Carry on** allows one more and goes on: **Allow one more loss**,
+  **Allow the risk**, **Choose spares**. In a route, **Carry on** is enough: the limits start again and the route is worked out again.
 - The number of drones of each species can be changed before a run, next to the Make button.
 - **An unfinished run** is offered again with **Carry on**, also after a computer restart. It never starts by itself.
 - **The other views are closed while it runs**: beeplan puts its bee data away to leave the memory to `beeloop`. At the end it rescans by itself.
@@ -167,7 +172,7 @@ If it's down to 5 drones without it, it breeds back up to 20 and samples again. 
 ### Making a new species
 `beeloop make naquadria 20` crosses a pair you hold in the Mutatron, breeds the new queen up to 20 drones and samples them until
 the species gene turns up. Type `beeloop make naquadria 20 dry` first: it names the pair and moves nothing. It has run in game: Prismatic from Ocean and Certus, 22 drones in 7 lives, gene on the 5th sample.
-- **The basic Mutatron must touch the same transposer**, with power and mutagen piped in: 5,000 mB a run, plus one labware. The Advanced one can't be automated.
+- **The basic Mutatron must touch the same transposer**, with power and mutagen piped in: 5,000 mB a run, plus one labware. The Advanced one won't work with this setup.
 - **Both parents are used up.** It only uses the last princess or last drone of a species if that species' template is held. With just the
   sample it pauses for you to craft the template. Only purebreds are crossed, and ignoble princesses aren't used: 80% of them die.
 - **Ignoble queens** (30% of what the Mutatron gives) are bred and sampled like any other. On the way to another species one may even be lost to
@@ -176,7 +181,13 @@ the species gene turns up. Type `beeloop make naquadria 20 dry` first: it names 
 - **The new queen** is judged like any other bee. An imprint that could kill her goes ahead only if the pair can be crossed again, or the genes of both parents are held (then another pristine spare is enough to remake her).
 - **You can craft while it runs.** If it gets stuck while a gene it saw earlier is out of the ME system, it waits up to 10 minutes for it to come back.
 - If the line is lost before the gene turns up, it runs the Mutatron again, 3 times at most (`tries=`).
-- A few pairs can give another species instead; the dry run names it. 12 species need their real conditions at the Mutatron, such as a block under it.
+- **25 pairs can give more than one species**, and the Mutatron picks evenly between them: a block under it doesn't help. Merry, Tipsy and Leporine only
+  come about 10% of the time, even on their date. The plan flags these in yellow (**CAREFUL**). A wrong bee costs both parents; it's said in red and in
+  chat (**WRONG BEE**), and the run tries again by itself.
+- **By hand** (`hand`, or the button in the Breeding view; off by default): for those pairs only, it imprints one princess and one drone and asks you to cross
+  them. In an apiary, put the block it names right under it; a wrong bee there doesn't cost the parents. An Advanced Mutatron lets you pick the bee. It
+  goes on once a purebred princess and drone of the new species, or a queen from an Advanced Mutatron, are in the bees' ME system. `beeloop nohand` switches back. Only simulated so far.
+- 12 species need their real conditions at the Mutatron, such as a block under it.
 - The computer can't take a parent back out of the Mutatron, so if it refuses a pair, take the drone out by hand.
 
 ### A whole route
@@ -203,7 +214,7 @@ The Mutatron checks this for 12 species. The route lists it, and the breeding pa
 
 ### Bringing a lost species back
 With a species' template held, its princess can be made again from another species' princess.
-1. Mark the species whose princesses may be used up, once: `beeloop spare ocean, forest`. `beeloop spare` lists them, `beeloop spare none` clears them.
+1. Mark the species whose princesses may be used up, once: `beeloop spare ocean, forest`, or **Use as spare** in the Checklist. `beeloop spare` lists them, `beeloop spare none` clears them.
 2. `beeloop restore tropical 20` imprints the Tropical template on one of those, then breeds her up to 20 drones. Add `dry` to see who'd be used.
 
 - Only marked species' princesses are used, and never the last one unless that species' template is held too.
